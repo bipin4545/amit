@@ -182,3 +182,146 @@ temp_deps.txt
 
 # Backup directory
 backup/
+
+# ==========================================
+# GLOBAL PRODUCTION SECURITY PATTERNS
+# ==========================================
+
+# SSH Keys and certificates
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.p7b
+*.p7c
+id_rsa
+id_dsa
+*.pub
+
+# API Keys and secrets (additional patterns)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*.local
+config/keys.js
+config/keys.ts
+secrets.json
+credentials.json
+
+# Database credentials
+config/database.yml
+*.sqlite
+*.sqlite3
+*.db
+
+# AWS and cloud credentials
+.aws/
+credentials
+config
+.aws/credentials
+.aws/config
+
+# Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
+
+# Vercel and deployment
+.vercel/
+.now/
+
+# Docker
+.dockerignore
+Dockerfile.*
+docker-compose*.yml
+.docker/
+
+# CI/CD
+.github/workflows/*.secrets
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+
+# Package manager lock files (additional)
+yarn.lock
+pnpm-lock.yaml
+Pipfile.lock
+
+# Global OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs_vista.db
+*.stackdump
+*.swp
+*.swo
+*~
+
+# Global IDE and editor files
+.vscode/settings.json
+.vscode/launch.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Temporary and cache files (global)
+*.tmp
+*.temp
+.cache/
+.npm/
+.yarn/cache
+.pnpm-debug.log*
+
+# Logs (global patterns)
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Coverage and test results
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# Build outputs (global)
+dist/
+build/
+.next/
+out/
+.nuxt/
+.output/
+
+# Sentry and error tracking
+.sentryclirc
+
+# Local development databases
+*.sqlite
+*.db
+*.sqlite3
+
+# Application specific
+temp_deps.txt
+dev_output.log
+openmemory.md
+.windsurf/rules/openmemory.md
+testsprite_tests/
+*.bat
+*.ps1
+*.sh
+supabase_*.sql
+*.sql

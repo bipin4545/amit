@@ -27,15 +27,23 @@ const PublishStoryDialog: React.FC<PublishStoryDialogProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileSelect = (file: File) => {
-    if (file && file.type.startsWith('image/') && file.size <= 4 * 1024 * 1024) {
-      setCoverImage(file);
-      // Create image preview
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        setImagePreview(e.target?.result as string);
-      };
-      reader.readAsDataURL(file);
+    if (!file || !file.type.startsWith('image/')) {
+      alert('Please select a valid image file (JPG, PNG, etc.)');
+      return;
     }
+    
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Image size must be less than 5MB. Please choose a smaller image.');
+      return;
+    }
+    
+    setCoverImage(file);
+    // Create image preview
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setImagePreview(e.target?.result as string);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -107,6 +115,9 @@ const PublishStoryDialog: React.FC<PublishStoryDialogProps> = ({
             </Label>
             <p className="text-sm text-muted-foreground">
               Choose a cover image for your story (optional)
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Recommended: 1200x630px or 16:9 aspect ratio. Max size: 5MB. Formats: JPG, PNG, WebP
             </p>
             
             <div

@@ -2,68 +2,153 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Heart, Menu, X, User as UserIcon, Sun, Moon, CreditCard, Crown, Zap } from 'lucide-react';
+import { Heart, Menu, X, User as UserIcon, Sun, Moon, CreditCard, Crown, Zap, Lock } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { toast } from 'sonner';
-import AuthDialog from './AuthDialog';
+// Using full auth pages instead of modal dialog
 
 // Import credit system
 import { CreditManager, SUBSCRIPTION_PLANS, CREDIT_COSTS, type SubscriptionPlan } from '@/lib/credit-system';
 import { AuthManager, type User } from '@/lib/auth';
 import { PaymentManager } from '@/lib/payment';
+import { supabase } from '@/lib/supabase';
 
 const Header = () => {
-  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  // Removed AuthDialog - using full pages instead
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showSubscriptionMenu, setShowSubscriptionMenu] = useState(false);
   const [creditBalance, setCreditBalance] = useState(50); // Initialize with SSR-safe value
+  const [subscriptionPlan, setSubscriptionPlan] = useState('Free'); // Initialize with SSR-safe value
   const [mounted, setMounted] = useState(false);
   const [hasMounted, setHasMounted] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const router = useRouter();
   const pathname = usePathname();
 
-  // Handle hydration and authentication
+  // Handle hydration and authentication - run only on client
   useEffect(() => {
     setMounted(true);
     setHasMounted(true);
+    
     // Check if dark mode is enabled
-    const isDark = document.documentElement.classList.contains('dark');
-    setIsDarkMode(isDark);
+    if (typeof window !== 'undefined') {
+      const savedDarkMode = localStorage.getItem('darkMode') === 'true';
+      const isDark = savedDarkMode || document.documentElement.classList.contains('dark');
+      setIsDarkMode(isDark);
+      
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
   }, []);
 
   // Separate effect for authentication to prevent infinite loops
   useEffect(() => {
-    const isAuth = AuthManager.isAuthenticated();
-    setIsLoggedIn(isAuth);
-
-    if (isAuth) {
-      const user = AuthManager.getCurrentUser();
+    if (!hasMounted) return;
+    
+    const checkAuth = async () => {
+      const user = await AuthManager.getCurrentUser();
+      const isAuth = !!user;
+      setIsLoggedIn(isAuth);
       setCurrentUser(user);
-    } else {
-      setCurrentUser(null);
-    }
-  }, []); // Empty dependency array since we only want this to run once
+    };
 
-  // Effect for loading credits when user changes
+    checkAuth();
+  }, [hasMounted]); // Run only after mounting
+
+  // Effect for loading credits and subscription from database when user changes
   useEffect(() => {
     if (hasMounted && isLoggedIn && currentUser) {
+      const loadUserDataFromDatabase = async () => {
+        try {
+          // Get session token
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session) {
+            // Fallback to credit manager
+            const credits = CreditManager.getCredits();
+            const subscription = CreditManager.getSubscription();
+            setCreditBalance(credits);
+            setSubscriptionPlan(subscription.name);
+            return;
+          }
+
+          // Fetch profile from database to get real credits and subscription
+          const response = await fetch('/api/users/profile', {
+            headers: {
+              'Authorization': `Bearer ${session.access_token}`,
+            },
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            const profile = data.profile;
+            
+            if (profile) {
+              // Update credits from database
+              if (profile.credits !== undefined && profile.credits !== null) {
+                setCreditBalance(profile.credits);
+              } else {
+                // Fallback to credit manager
       const credits = CreditManager.getCredits();
       setCreditBalance(credits);
+              }
+
+              // Update subscription plan from database
+              if (profile.subscription_plan) {
+                setSubscriptionPlan(profile.subscription_plan);
+              } else {
+                // Fallback to credit manager
+                const subscription = CreditManager.getSubscription();
+                setSubscriptionPlan(subscription.name);
+              }
+            } else {
+              // Fallback to credit manager
+              const credits = CreditManager.getCredits();
+              const subscription = CreditManager.getSubscription();
+              setCreditBalance(credits);
+              setSubscriptionPlan(subscription.name);
+            }
+          } else {
+            // Fallback to credit manager
+            const credits = CreditManager.getCredits();
+            const subscription = CreditManager.getSubscription();
+            setCreditBalance(credits);
+            setSubscriptionPlan(subscription.name);
+          }
+        } catch (error) {
+          console.error('Error loading user data:', error);
+          // Fallback to credit manager
+          const credits = CreditManager.getCredits();
+          const subscription = CreditManager.getSubscription();
+          setCreditBalance(credits);
+          setSubscriptionPlan(subscription.name);
+        }
+      };
+
+      loadUserDataFromDatabase();
+
+      // Set up interval to refresh credits every 30 seconds
+      const interval = setInterval(() => {
+        loadUserDataFromDatabase();
+      }, 30000);
+
+      return () => clearInterval(interval);
     } else if (!isLoggedIn) {
       setCreditBalance(50);
+      setSubscriptionPlan('Free');
     }
   }, [hasMounted, isLoggedIn, currentUser]); // Only depend on these stable values
 
   const navigationItems = [
     { name: 'Home', path: '/home' },
-    { name: 'Create Story', path: '/create' },
+    { name: 'Create Story', path: '/create', requiresAuth: true },
     { name: 'Library', path: '/library' },
     { name: 'Explore', path: '/explore' },
     { name: 'Blog', path: '/blog' },
@@ -76,8 +161,7 @@ const Header = () => {
 
   const handleNavClick = useCallback((item: any) => {
     if (item.requiresAuth && !isLoggedIn) {
-      setAuthMode('signin');
-      setIsAuthDialogOpen(true);
+      router.push('/auth/login?redirectTo=' + encodeURIComponent(item.path));
       return;
     }
     try {
@@ -88,28 +172,23 @@ const Header = () => {
       // Fallback: try to navigate with window.location
       window.location.href = item.path;
     }
-  }, [isLoggedIn, router, setAuthMode, setIsAuthDialogOpen, setIsMobileMenuOpen]);
+  }, [isLoggedIn, router, setIsMobileMenuOpen]);
 
-  const handleAuthSuccess = () => {
-    setIsLoggedIn(true);
-    setIsAuthDialogOpen(false);
-
-    // Load user data
-    const user = AuthManager.getCurrentUser();
-    setCurrentUser(user);
-
-    // Load user credits
-    setCreditBalance(CreditManager.getCredits());
-
-    router.push('/home');
-  };
+  // Removed handleAuthSuccess - not needed with full pages
 
   const toggleDarkMode = () => {
     if (!hasMounted) return;
     
     const newDarkMode = !isDarkMode;
     setIsDarkMode(newDarkMode);
-    document.documentElement.classList.toggle('dark');
+    
+    if (newDarkMode) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('darkMode', 'true');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('darkMode', 'false');
+    }
   };
 
   return (
@@ -126,7 +205,7 @@ const Header = () => {
         </div>
       </div>
 
-      <header className="border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60 sticky top-0 z-50 dark:bg-slate-900/95 dark:border-slate-800">
+      <header className="border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60 sticky top-0 z-50 dark:bg-slate-900/95 dark:border-slate-800" suppressHydrationWarning>
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div 
@@ -151,6 +230,7 @@ const Header = () => {
                   variant={isActive(item.path) ? "default" : "ghost"}
                   onClick={() => handleNavClick(item)}
                   className={isActive(item.path) ? "bg-gradient-to-r from-pink-500 to-purple-600" : ""}
+                  title={item.requiresAuth && !isLoggedIn ? 'Login required' : ''}
                 >
                   {item.name}
                 </Button>
@@ -176,8 +256,7 @@ const Header = () => {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      setAuthMode('signin');
-                      setIsAuthDialogOpen(true);
+                      router.push('/auth/login');
                     }}
                     className="dark:border-slate-600 dark:text-white"
                   >
@@ -185,8 +264,7 @@ const Header = () => {
                   </Button>
                   <Button
                     onClick={() => {
-                      setAuthMode('signup');
-                      setIsAuthDialogOpen(true);
+                      router.push('/auth/register');
                     }}
                     className="bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white"
                   >
@@ -217,7 +295,7 @@ const Header = () => {
                       )}
                     </Button>
                     {showSubscriptionMenu && (
-                      <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-800 border dark:border-slate-700 rounded-lg shadow-lg z-50">
+                      <div className="absolute right-0 mt-2 w-80 max-w-[90vw] bg-white dark:bg-slate-800 border dark:border-slate-700 rounded-lg shadow-lg z-50">
                         <div className="p-4">
                           <div className="flex items-center justify-between mb-4">
                             <h3 className="font-semibold text-gray-900 dark:text-white">Subscription</h3>
@@ -237,7 +315,7 @@ const Header = () => {
                                 <span className="font-medium text-gray-900 dark:text-white">Current Plan</span>
                               </div>
                               <span className="font-semibold text-purple-600 dark:text-purple-300 capitalize" suppressHydrationWarning>
-                                {hasMounted ? CreditManager.getSubscription().name : 'Free'}
+                                {hasMounted ? subscriptionPlan : 'Free'}
                               </span>
                             </div>
                           </div>
@@ -267,7 +345,10 @@ const Header = () => {
                                 <span className="text-purple-600 dark:text-purple-300 font-bold">$4.99/month</span>
                               </div>
                               <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                                • Increase daily limits to 200 credits
+                                • 50 stories per month<br/>
+                                • Unlimited AI enhancements<br/>
+                                • Priority support<br/>
+                                • Custom characters
                               </p>
                               <div className="flex items-center justify-between">
                                 <Button 
@@ -326,8 +407,11 @@ const Header = () => {
                                 <span className="text-pink-600 dark:text-pink-300 font-bold">$9.99/month</span>
                               </div>
                               <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                                • Increase daily limits to 500 credits<br/>
-                                • 25% more credits than Pro
+                                • 150 stories per month<br/>
+                                • Everything in Plus<br/>
+                                • Advanced AI features<br/>
+                                • Export stories<br/>
+                                • VIP support & Beta access
                               </p>
                               <div className="flex items-center justify-between">
                                 <Button 
@@ -436,12 +520,20 @@ const Header = () => {
                         </button>
                         <button 
                           className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-slate-700 dark:text-white"
-                          onClick={() => {
-                            AuthManager.logout();
-                            setIsLoggedIn(false);
-                            setCurrentUser(null);
-                            setCreditBalance(50);
-                            toast.success('You have been signed out');
+                          onClick={async () => {
+                            try {
+                              await AuthManager.logout();
+                              setIsLoggedIn(false);
+                              setCurrentUser(null);
+                              setCreditBalance(50);
+                              setShowUserMenu(false);
+                              toast.success('You have been signed out');
+                              // Redirect to home page after logout
+                              router.push('/');
+                            } catch (error: any) {
+                              console.error('Logout error:', error);
+                              toast.error('Failed to sign out');
+                            }
                           }}
                         >
                           Sign Out
@@ -477,6 +569,7 @@ const Header = () => {
                     className={`justify-start ${
                       isActive(item.path) ? "bg-gradient-to-r from-pink-500 to-purple-600" : "dark:text-white"
                     }`}
+                    title={item.requiresAuth && !isLoggedIn ? 'Login required' : ''}
                   >
                     {item.name}
                   </Button>
@@ -516,12 +609,7 @@ const Header = () => {
         </div>
       </header>
 
-      <AuthDialog 
-        open={isAuthDialogOpen} 
-        onClose={() => setIsAuthDialogOpen(false)}
-        mode={authMode}
-        onSuccess={handleAuthSuccess}
-      />
+      {/* Removed AuthDialog - using full pages at /auth/login and /auth/register */}
     </>
   );
 };

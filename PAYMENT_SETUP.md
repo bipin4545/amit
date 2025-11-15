@@ -1,112 +1,53 @@
 # Multi-Payment Gateway Integration Setup
 
-This application supports **three major payment gateways**: Stripe, PayPal, and Razorpay for global and regional payment processing.
+This application supports **SegPay** as the primary payment gateway for global and regional payment processing.
 
 ## Supported Payment Methods
 
-### 🌍 **Stripe** (Global)
-- 💳 Credit/Debit Cards (Visa, Mastercard, American Express)
-- 💰 Digital Wallets (Apple Pay, Google Pay)
-- 🌐 135+ countries supported
-- 🔒 PCI DSS compliant
-
-### 💰 **PayPal** (Global)
-- 🏦 PayPal accounts
+### 🎯 **SegPay** (Adult Content)
 - 💳 Credit/Debit Cards
-- 🔄 Express Checkout
-- 🛡️ Buyer Protection
-
-### 🇮🇳 **Razorpay** (India)
-- 📱 UPI payments
-- 🏦 Net Banking
-- 💳 Credit/Debit Cards
-- 📊 Real-time analytics
+- 🏦 ACH Bank Transfers
+- 💰 Alternative Payment Methods
+- 🔒 Adult content specialized
+- 🌐 Global support
 
 ## Package Installation
 
 First, install the required payment gateway packages:
 
 ```bash
-# Install Stripe
-npm install @stripe/stripe-js
-
-# Note: PayPal and Razorpay SDKs are loaded dynamically
-# No additional packages needed for PayPal or Razorpay
+# SegPay SDK is loaded dynamically, no additional packages needed
 ```
 
-### 1. Stripe Setup
+### SegPay Setup
 
-1. **Create Stripe Account**
-   - Go to [Stripe Dashboard](https://dashboard.stripe.com/)
-   - Complete account verification
+1. **Create SegPay Account**
+   - Go to [SegPay Dashboard](https://www.segpay.com/)
+   - Complete account verification (adult content focus)
+   - Set up merchant account
 
-2. **Get API Keys**
+2. **Get API Credentials**
    ```bash
-   # Publishable Key (safe for frontend)
-   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+   # API Key (from SegPay dashboard)
+   SEGPAY_API_KEY=your_segpay_api_key
 
-   # Secret Key (server-side only)
-   STRIPE_SECRET_KEY=sk_test_...
-
-   # Webhook Secret (for production)
-   STRIPE_WEBHOOK_SECRET=whsec_...
+   # Secret Key (keep secure)
+   SEGPAY_SECRET_KEY=your_segpay_secret_key
    ```
 
 3. **Test Mode**
-   - Use test card: `4242 4242 4242 4242`
-   - Any future expiry date
-   - Any CVC (123)
-
-### 2. PayPal Setup
-
-1. **Create PayPal Business Account**
-   - Go to [PayPal Developer](https://developer.paypal.com/)
-   - Create REST API app
-
-2. **Get Credentials**
-   ```bash
-   PAYPAL_CLIENT_ID=your_paypal_client_id
-   PAYPAL_CLIENT_SECRET=your_paypal_client_secret
-   ```
-
-3. **Sandbox Testing**
-   - Use sandbox accounts for testing
-   - Test buyer: `buyer@example.com`
-   - Test seller: Your business account
-
-### 3. Razorpay Setup
-
-1. **Create Razorpay Account**
-   - Go to [Razorpay Dashboard](https://dashboard.razorpay.com/)
-   - Complete KYC verification
-
-2. **Get API Keys**
-   ```bash
-   RAZORPAY_KEY_ID=rzp_test_...
-   RAZORPAY_KEY_SECRET=your_secret_key
-   ```
-
-3. **Test Mode**
-   - Use test cards/UPI IDs
-   - Test UPI: `success@razorpay`
+   - Use test credentials provided by SegPay
+   - Test card: `4111111111111111`
+   - Any future expiry date, any CVC
 
 ## Environment Configuration
 
 Copy `.env.example` to `.env.local` and fill in your keys:
 
 ```env
-# Stripe
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_your_key
-STRIPE_SECRET_KEY=sk_test_your_key
-STRIPE_WEBHOOK_SECRET=whsec_your_secret
-
-# PayPal
-PAYPAL_CLIENT_ID=your_paypal_client_id
-PAYPAL_CLIENT_SECRET=your_paypal_client_secret
-
-# Razorpay
-RAZORPAY_KEY_ID=rzp_test_your_key
-RAZORPAY_KEY_SECRET=your_secret_key
+# SegPay
+SEGPAY_API_KEY=your_segpay_api_key
+SEGPAY_SECRET_KEY=your_segpay_secret_key
 
 # App URL
 NEXT_PUBLIC_APP_URL=http://localhost:3000
@@ -114,18 +55,10 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 ## Production Deployment
 
-### Stripe Webhooks
-1. In Stripe Dashboard → "Developers" → "Webhooks"
-2. Add endpoint: `https://yourdomain.com/api/webhooks/stripe`
-3. Select events: `checkout.session.completed`
-
-### PayPal Webhooks
-1. Configure webhook URL in PayPal Dashboard
-2. Listen for: `PAYMENT.CAPTURE.COMPLETED`
-
-### Razorpay Webhooks
-1. Configure webhook URL in Razorpay Dashboard
-2. Listen for: `payment.captured`
+### SegPay Webhooks
+1. Configure webhook URL in SegPay Dashboard
+2. Add endpoint: `https://yourdomain.com/api/webhooks/segpay`
+3. Listen for: `transaction.completed`
 
 ## Code Structure
 
@@ -134,7 +67,8 @@ app/
 ├── api/
 │   ├── payments/
 │   │   ├── stripe/create-session/route.ts
-│   │   └── razorpay/create-order/route.ts
+│   │   ├── razorpay/create-order/route.ts
+│   │   └── segpay/create-session/route.ts
 │   └── webhooks/
 │       ├── stripe/route.ts
 │       └── razorpay/route.ts
@@ -163,45 +97,29 @@ app/
 
 1. **User selects plan** → Clicks "Purchase"
 2. **Redirects to checkout** → `/checkout?plan=plus`
-3. **Chooses payment method** → Stripe/PayPal/Razorpay
-4. **Completes payment** → Gateway processes
-5. **Success redirect** → `/payment/success`
-6. **Credits updated** → User gets new plan
+3. **Completes SegPay payment** → Gateway processes
+4. **Success redirect** → `/payment/success`
+5. **Credits updated** → User gets new plan
 
 ## Supported Currencies
 
-- **Stripe**: USD, EUR, GBP, and 135+ currencies
-- **PayPal**: 25+ currencies
-- **Razorpay**: INR (₹)
+- **SegPay**: USD (primary), EUR, GBP
 
 ## Security Features
 
-- ✅ **PCI DSS Compliance** (Stripe)
-- ✅ **SSL Encryption** (All gateways)
+- ✅ **SSL Encryption** (SegPay)
 - ✅ **Fraud Detection** (Built-in)
 - ✅ **Secure Tokens** (No card data stored)
+- ✅ **Adult Content Compliance** (SegPay specialized)
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **Module not found: @stripe/stripe-js**
-   ```bash
-   # Install the missing package
-   npm install @stripe/stripe-js
-   ```
-
-2. **Stripe not loading**
-   - Check `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`
-   - Verify key format
-
-3. **PayPal buttons not showing**
-   - Check `PAYPAL_CLIENT_ID`
-   - Verify script loading
-
-4. **Razorpay checkout failing**
-   - Check `RAZORPAY_KEY_ID`
-   - Verify Razorpay dashboard settings
+1. **SegPay payment failing**
+   - Check `SEGPAY_API_KEY` and `SEGPAY_SECRET_KEY`
+   - Verify SegPay dashboard credentials
+   - Ensure adult content approval in SegPay account
 
 ### Debug Mode
 ```javascript
@@ -214,8 +132,8 @@ console.log('User:', user);
 ## Production Checklist
 
 - [ ] Replace test keys with live keys
-- [ ] Configure webhooks for all gateways
-- [ ] Test all payment methods
+- [ ] Configure webhooks for SegPay
+- [ ] Test SegPay payment method
 - [ ] Verify success/cancel redirects
 - [ ] Test mobile responsiveness
 - [ ] Enable SSL certificate

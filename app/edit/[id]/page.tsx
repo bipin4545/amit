@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 
 // Import credit system
 import { CreditManager, SUBSCRIPTION_PLANS, CREDIT_COSTS, type SubscriptionPlan } from '@/lib/credit-system';
+import { safeParseJSON, safeGetItem, safeSetItem, safeSetJSON } from '@/lib/utils';
 
 interface FormData {
   romance: string | string[];
@@ -67,7 +68,7 @@ const EditStory = () => {
     // Check if we're editing an existing story
     if (id && id !== 'new') {
       try {
-        const publishedStories = JSON.parse(localStorage.getItem('publishedStories') || '[]');
+        const publishedStories = safeParseJSON<any[]>('publishedStories', []);
         const storyToEdit = publishedStories.find((s: any) => s.id.toString() === id.toString());
         
         if (storyToEdit) {
@@ -134,7 +135,7 @@ const EditStory = () => {
     // Load user data from CreditManager
     setUserCredits(CreditManager.getCredits());
     setUserSubscription(CreditManager.getSubscription());
-    setStoriesGenerated(parseInt(localStorage.getItem('storiesGenerated') || '0'));
+    setStoriesGenerated(parseInt(safeGetItem('storiesGenerated', '0')));
   }, []);
 
   const updateCredits = () => {
@@ -173,7 +174,7 @@ const EditStory = () => {
     // Track story generation
     const newStoriesGenerated = storiesGenerated + 1;
     setStoriesGenerated(newStoriesGenerated);
-    localStorage.setItem('storiesGenerated', newStoriesGenerated.toString());
+    safeSetItem('storiesGenerated', newStoriesGenerated.toString());
 
     // Simulate API call delay
     setTimeout(() => {
@@ -311,7 +312,7 @@ The ${formData.pace?.toLowerCase()} tension between them was palpable, electric 
     }
 
     try {
-      const publishedStories = JSON.parse(localStorage.getItem('publishedStories') || '[]');
+      const publishedStories = safeParseJSON<any[]>('publishedStories', []);
       const updatedStories = publishedStories.map((story: any) => 
         story.id.toString() === id.toString() 
           ? { 
@@ -324,7 +325,7 @@ The ${formData.pace?.toLowerCase()} tension between them was palpable, electric 
           : story
       );
       
-      localStorage.setItem('publishedStories', JSON.stringify(updatedStories));
+      safeSetJSON('publishedStories', updatedStories);
       toast.success('Story updated successfully!');
       router.push('/library');
     } catch (error) {

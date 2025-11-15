@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import OpenAI from 'openai';
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+import { beautifyStory, extractTitle, extractExcerpt } from '@/lib/story-formatter';
 
 export async function POST(request: NextRequest) {
   try {
+    // Check if OpenAI API key is available
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: 'OpenAI API key not configured' },
+        { status: 500 }
+      );
+    }
+
     const {
       tropes,
       tone,
@@ -30,51 +35,84 @@ export async function POST(request: NextRequest) {
     const prompt = `Write a compelling romance story based on these specifications:
 
 Story Elements:
-- Romance/Trope: ${tropes.join(', ')}
-- Tone: ${tone.join(', ')}
-- Characters: ${characters.join(', ')}
-- Setting: ${setting.join(', ')}
-- Orientation: ${orientation.join(', ')}
+- Romance/Trope: ${Array.isArray(tropes) ? tropes.join(', ') : tropes}
+- Tone: ${Array.isArray(tone) ? tone.join(', ') : tone}
+- Characters: ${Array.isArray(characters) ? characters.join(', ') : characters}
+- Setting: ${Array.isArray(setting) ? setting.join(', ') : setting}
+- Orientation: ${Array.isArray(orientation) ? orientation.join(', ') : orientation}
 - Pace: ${pace}
 - Spiciness Level: ${spiciness}
 ${customInput ? `- Additional Details: ${customInput}` : ''}
 
+**CRITICAL FORMATTING RULES - MUST FOLLOW:**
+1. DO NOT use markdown symbols (#, *, backtick, etc.)
+2. DO NOT use hash symbols (#) anywhere
+3. DO NOT use asterisks (*) for formatting
+4. Start with a clear title on first line (no symbols)
+5. Use "Chapter 1: Title" format for chapters (plain text, no symbols)
+6. Write in clean, beautiful prose
+7. Use proper paragraph breaks (double line breaks)
+8. No extra blank spaces or empty lines
+9. Make headings clear but without markdown
+
+**EXAMPLE STRUCTURE (NO MARKDOWN SYMBOLS):**
+Whispers of the Heart
+
+Chapter 1: The Unexpected Meeting
+[Story content here with proper paragraphs]
+
+Chapter 2: Sparks Fly
+[Story content continues]
+
 Please write an engaging, well-structured romance story that incorporates all these elements naturally. The story should be appropriate for the specified spiciness level and follow the chosen tropes and tone. Make it emotionally compelling with good character development and a satisfying romantic arc.
 
-Format the story with:
-1. A captivating title
-2. Chapter breaks where appropriate
-3. Natural dialogue and descriptions
-4. A satisfying romantic conclusion
+**IMPORTANT**: Write in plain text format. NO markdown symbols (#, *, backtick). Use clear chapter headings like "Chapter 1: Title" without any symbols.
 
 Story length should match the pace specification: ${pace}`;
 
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini', // Using cost-effective model
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a skilled romance novelist who creates engaging, emotionally compelling stories. You understand various romance tropes, character dynamics, and can write stories at different heat levels while maintaining excellent storytelling.'
-        },
-        {
-          role: 'user',
-          content: prompt
-        }
-      ],
-      max_tokens: getMaxTokensForPace(pace),
-      temperature: 0.8, // Creative but consistent
+    // Call OpenAI API directly using fetch
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a skilled romance novelist. Write stories in clean, beautiful plain text format. DO NOT use markdown symbols (#, *, `). Start with a clear title on the first line. Use "Chapter 1: Title" format for chapters. Write engaging, well-formatted prose with proper paragraph breaks. No extra spaces or blank lines.'
+          },
+          {
+            role: 'user',
+            content: prompt
+          }
+        ],
+        max_tokens: getMaxTokensForPace(pace),
+        temperature: 0.8,
+      }),
     });
 
-    const story = completion.choices[0]?.message?.content;
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(`OpenAI API error: ${errorData.error?.message || response.statusText}`);
+    }
+
+    const data = await response.json();
+    const story = data.choices?.[0]?.message?.content;
 
     if (!story) {
       throw new Error('No story generated');
     }
 
+    // Format and beautify the story
+    let processedStory = beautifyStory(story);
+
     return NextResponse.json({
-      story,
-      usage: completion.usage,
-      model: completion.model
+      story: processedStory,
+      usage: data.usage,
+      model: data.model
     });
 
   } catch (error) {

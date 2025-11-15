@@ -6,8 +6,13 @@ import Header from '@/components/Header';
 import CommentSection from '@/components/CommentSection';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ArrowLeft, Eye, Heart, Share2, Facebook, Twitter, MessageCircle, Copy, Mail, UserPlus, Bookmark } from 'lucide-react';
+import { ArrowLeft, Eye, Heart, Share2, Facebook, Twitter, MessageCircle, Copy, Mail, UserPlus, Bookmark, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { safeParseJSON, safeSetJSON } from '@/lib/utils';
+import { supabase } from '@/lib/supabase';
+import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
+import { generateSlugSearchConditions } from '@/lib/slug-utils';
 
 const StoryReader = () => {
   const params = useParams();
@@ -18,20 +23,329 @@ const StoryReader = () => {
   const [likes, setLikes] = useState(0);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [isUserLoading, setIsUserLoading] = useState(true);
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadStory = async () => {
+      // Set loading immediately
+      setLoading(true);
+      
       try {
         if (!slug || slug.trim() === '') {
           console.log('Invalid slug provided');
+          setLoading(false);
           return;
         }
         
-        const publishedStories = JSON.parse(localStorage.getItem('publishedStories') || '[]');
-        const { findStoryBySlug } = await import('../../../lib/slug-utils');
-        let foundStory = findStoryBySlug(publishedStories, slug);
+        let foundStory = null;
 
+        // 1. Try Supabase database first with timeout
+        try {
+          console.log('🔍 Searching for story with slug/id:', slug);
+          
+          // Create a timeout promise
+          const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => reject(new Error('Query timeout after 5 seconds')), 5000);
+          });
+
+          // Get current user to check if they own the story (with timeout)
+          let currentUser: any = null;
+          let userAuthError = null;
+          
+          try {
+            const userPromise = supabase.auth.getUser();
+            const userResult = await Promise.race([
+              userPromise,
+              timeoutPromise
+            ]) as any;
+            currentUser = userResult?.data?.user || null;
+            userAuthError = userResult?.error || null;
+          } catch (authTimeoutError) {
+            console.log('⚠️ Auth check timed out, continuing without user');
+          }
+          
+          if (userAuthError) {
+            console.log('⚠️ Auth error (non-critical):', userAuthError.message);
+          }
+          console.log('👤 User:', currentUser ? currentUser.id : 'Not logged in');
+          
+          // Get slug conditions for flexible matching
+          const slugConditions = generateSlugSearchConditions(slug);
+
+          // First, try to get published public stories
+          // Use authenticated client if user is logged in, otherwise use public client
+          let data = null;
+          let error = null;
+          
+          try {
+            // Use authenticated client if user is logged in, otherwise use public client
+            let queryClient = supabase;
+            if (currentUser) {
+              try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session) {
+                  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+                  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+                  
+                  queryClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+                    global: {
+                      headers: {
+                        Authorization: `Bearer ${session.access_token}`,
+                      },
+                    },
+                    auth: {
+                      persistSession: false,
+                      autoRefreshToken: false,
+                    },
+                  });
+                  console.log('✅ Using authenticated client for query');
+                }
+              } catch (sessionError) {
+                console.log('⚠️ Could not get session, using public client:', sessionError);
+              }
+            }
+
+            // Query for published stories - SIMPLIFIED APPROACH
+            // First try: exact slug match with is_public=true AND status='published'
+            let query = queryClient
+              .from('stories')
+              .select(`
+                id,
+                title,
+                content,
+                excerpt,
+                slug,
+                views,
+                likes,
+                categories,
+                tags,
+                is_public,
+                status,
+                user_id,
+                cover_image,
+                created_at
+              `)
+              .eq('is_deleted', false)
+              .eq('is_public', true)
+              .eq('status', 'published')
+              .eq('slug', slug)
+              .order('created_at', { ascending: false })
+              .limit(1);
+
+            const queryPromise = query;
+            
+            let queryResult = await Promise.race([
+              queryPromise,
+              timeoutPromise
+            ]) as any;
+            
+            // Handle array result - take first item (most recent)
+            if (queryResult?.data && Array.isArray(queryResult.data) && queryResult.data.length > 0) {
+              data = queryResult.data[0];
+              error = null;
+            } else if (queryResult?.error) {
+              data = null;
+              error = queryResult.error;
+            } else {
+              data = null;
+              error = { message: 'No published story found' };
+            }
+            
+            console.log('📊 Query 1 result:', { 
+              found: !!data, 
+              error: error?.message,
+              storyId: data?.id 
+            });
+
+            // Final check: ensure story is actually public/published
+            if (data && !data.is_public && data.status !== 'published') {
+              console.log('⚠️ Story found but not published/public:', { 
+                is_public: data.is_public, 
+                status: data.status 
+              });
+              data = null;
+            }
+          } catch (queryTimeoutError) {
+            console.log('⚠️ Query timed out after 5 seconds');
+            error = { message: 'Query timeout' };
+          }
+
+          console.log('📊 Query 1 result:', { 
+            found: !!data, 
+            error: error?.message,
+            storyId: data?.id 
+          });
+
+          // If not found and user is logged in, try to get their own story (even if draft)
+          // This allows users to view their own stories even if not published
+          if ((error || !data) && currentUser) {
+            try {
+              console.log('🔍 Published story not found, trying user\'s own stories...');
+              
+              // Use authenticated client for user's own stories
+              let userQueryClient = supabase;
+              try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session) {
+                  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+                  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+                  
+                  userQueryClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+                    global: {
+                      headers: {
+                        Authorization: `Bearer ${session.access_token}`,
+                      },
+                    },
+                    auth: {
+                      persistSession: false,
+                      autoRefreshToken: false,
+                    },
+                  });
+                }
+              } catch (sessionError) {
+                console.log('⚠️ Could not get session for user query, using public client');
+              }
+              
+              const userQuery = userQueryClient
+                .from('stories')
+                .select(`
+                  id,
+                  title,
+                  content,
+                  excerpt,
+                  slug,
+                  views,
+                  likes,
+                  categories,
+                  tags,
+                  is_public,
+                  status,
+                  user_id,
+                  cover_image,
+                  created_at
+                `)
+                .eq('user_id', currentUser.id)
+                .eq('is_deleted', false)
+                .eq('slug', slug)
+                .order('created_at', { ascending: false })
+                .limit(1);
+              const userQueryPromise = userQuery;
+              
+              const userResult = await Promise.race([
+                userQueryPromise,
+                timeoutPromise
+              ]) as any;
+              
+              // Handle array result - take first item (most recent)
+              let userStory = null;
+              let userError = null;
+              
+              if (userResult?.data && Array.isArray(userResult.data) && userResult.data.length > 0) {
+                userStory = userResult.data[0];
+                userError = null;
+              } else if (userResult?.error) {
+                userStory = null;
+                userError = userResult.error;
+              }
+              
+              console.log('📊 Query 2 (user story) result:', { 
+                found: !!userStory, 
+                error: userError?.message,
+                storyId: userStory?.id,
+                is_public: userStory?.is_public,
+                status: userStory?.status
+              });
+              
+              if (userStory && !userError) {
+                data = userStory;
+                error = null;
+                console.log('✅ Found user\'s own story:', {
+                  id: userStory.id,
+                  title: userStory.title,
+                  is_public: userStory.is_public,
+                  status: userStory.status,
+                  slug: userStory.slug
+                });
+              }
+            } catch (userQueryError: any) {
+              console.log('⚠️ User story query failed or timed out:', userQueryError?.message || userQueryError);
+            }
+          }
+
+          // If we found a story, get author info separately
+          if (data && !error) {
+            console.log('✅ Story found in database:', data.id);
+            
+            // Get author info separately to avoid join issues
+            let authorName = 'Anonymous';
+            let authorAvatar = null;
+            
+            if (data.user_id) {
+              try {
+                const { data: profile } = await supabase
+                  .from('user_profiles')
+                  .select('username, full_name, avatar_url')
+                  .eq('id', data.user_id)
+                  .maybeSingle();
+                
+                if (profile) {
+                  const profileData = profile as { username?: string; full_name?: string; avatar_url?: string };
+                  authorName = profileData.username || profileData.full_name || 'Anonymous';
+                  authorAvatar = profileData.avatar_url;
+                }
+              } catch (profileError) {
+                console.log('⚠️ Could not fetch author profile (non-critical):', profileError);
+              }
+            }
+
+            // Transform Supabase data to match expected format
+            foundStory = {
+              id: data.id,
+              title: data.title,
+              content: data.content,
+              author: authorName,
+              views: data.views || 0,
+              likes: data.likes || 0,
+              coverImage: data.cover_image || "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&h=400&fit=crop",
+              category: data.categories?.[0] || 'Romance',
+              tags: data.tags || [],
+              slug: data.slug,
+              createdAt: data.created_at
+            };
+            
+            console.log('✅ Story transformed successfully');
+          } else {
+            console.log('❌ Story not found in database. Error:', error?.message || 'No data returned');
+          }
+        } catch (dbError: any) {
+          console.error('❌ Supabase error or timeout:', {
+            message: dbError?.message,
+            code: dbError?.code,
+            details: dbError?.details,
+            hint: dbError?.hint
+          });
+          // Continue to try localStorage
+        }
+
+        // 2. If not in Supabase, try localStorage immediately
+        if (!foundStory) {
+          console.log('🔍 Trying localStorage...');
+          try {
+            const publishedStories = safeParseJSON<any[]>('publishedStories', []);
+            const { findStoryByFlexibleSlug } = await import('../../../lib/slug-utils');
+            foundStory = findStoryByFlexibleSlug(publishedStories, slug);
+            if (foundStory) {
+              console.log('✅ Found story in localStorage');
+            }
+          } catch (localError) {
+            console.log('⚠️ localStorage error:', localError);
+          }
+        }
+
+        // 3. If still not found, try demo stories
         if (!foundStory) {
           const savedStories = [
             {
@@ -71,15 +385,17 @@ const StoryReader = () => {
               content: "Professor James Harrison was everything Emma had heard and more. Brilliant, demanding, and undeniably attractive in a way that made focusing on her research nearly impossible. The late nights in his office, working on his thesis, had become both a blessing and a curse.\n\n'You're distracted tonight,' he observed, looking up from the papers spread across his desk. His dark eyes met hers, and Emma felt her breath catch."
             }
           ];
-          foundStory = findStoryBySlug(savedStories, slug);
+          const { findStoryByFlexibleSlug } = await import('../../../lib/slug-utils');
+          foundStory = findStoryByFlexibleSlug(savedStories, slug);
         }
 
         if (foundStory) {
+          console.log('✅ Setting story state:', foundStory.id);
           setStory(foundStory);
           setLikes(foundStory.likes || 0);
 
           try {
-            const likedStories = JSON.parse(localStorage.getItem('likedStories') || '[]');
+            const likedStories = safeParseJSON<string[]>('likedStories', []);
             setIsLiked(likedStories.includes(foundStory.id));
           } catch (error) {
             console.error('Error parsing likedStories:', error);
@@ -87,7 +403,7 @@ const StoryReader = () => {
           }
 
           try {
-            const followedAuthors = JSON.parse(localStorage.getItem('followedAuthors') || '[]');
+            const followedAuthors = safeParseJSON<string[]>('followedAuthors', []);
             setIsFollowing(followedAuthors.includes(foundStory.author));
           } catch (error) {
             console.error('Error parsing followedAuthors:', error);
@@ -95,24 +411,50 @@ const StoryReader = () => {
           }
 
           try {
-            const bookmarkedStories = JSON.parse(localStorage.getItem('bookmarkedStories') || '[]');
+            const bookmarkedStories = safeParseJSON<string[]>('bookmarkedStories', []);
             setIsBookmarked(bookmarkedStories.includes(foundStory.id));
           } catch (error) {
             console.error('Error parsing bookmarkedStories:', error);
             setIsBookmarked(false);
           }
+        } else {
+          console.log('❌ No story found after all attempts');
         }
-      } catch (error) {
-        console.error('Error loading story:', error);
+
+        // Set user state for authentication checks
+        setUser(currentUser);
+        setIsUserLoading(false);
+      } catch (error: any) {
+        console.error('❌ Error loading story:', {
+          message: error?.message,
+          stack: error?.stack,
+          error
+        });
+        setIsUserLoading(false);
+      } finally {
+        // Always set loading to false, even if there's an error
+        console.log('🏁 Setting loading to false');
+        setLoading(false);
       }
     };
 
     if (slug) {
-      loadStory();
+      loadStory().catch((error) => {
+        // Extra safety catch
+        console.error('❌ Unhandled error in loadStory:', error);
+        setLoading(false);
+      });
+    } else {
+      setLoading(false);
     }
   }, [slug]);
 
   const handleLike = () => {
+    if (!user) {
+      toast.error('Please login to like stories');
+      return;
+    }
+
     if (!story || !story.id) {
       console.error('No story available to like');
       return;
@@ -137,14 +479,14 @@ const StoryReader = () => {
           likedStories.splice(index, 1);
         }
       }
-      localStorage.setItem('likedStories', JSON.stringify(likedStories));
+      safeSetJSON('likedStories', likedStories);
 
       // Update story likes in publishedStories if applicable
-      const publishedStories = JSON.parse(localStorage.getItem('publishedStories') || '[]');
+      const publishedStories = safeParseJSON<any[]>('publishedStories', []);
       const updatedStories = publishedStories.map((s: any) =>
         s.id === story.id ? { ...s, likes: newLikes } : s
       );
-      localStorage.setItem('publishedStories', JSON.stringify(updatedStories));
+      safeSetJSON('publishedStories', updatedStories);
 
       toast.success(newIsLiked ? 'Story liked!' : 'Like removed');
     } catch (error) {
@@ -154,6 +496,11 @@ const StoryReader = () => {
   };
 
   const handleFollow = () => {
+    if (!user) {
+      toast.error('Please login to follow authors');
+      return;
+    }
+
     if (!story || !story.author) {
       console.error('No story available to follow');
       return;
@@ -174,7 +521,7 @@ const StoryReader = () => {
           followedAuthors.splice(index, 1);
         }
       }
-      localStorage.setItem('followedAuthors', JSON.stringify(followedAuthors));
+      safeSetJSON('followedAuthors', followedAuthors);
       toast.success(newIsFollowing ? `Following ${story.author}!` : `Unfollowed ${story.author}`);
     } catch (error) {
       console.error('Error updating follow status:', error);
@@ -203,7 +550,7 @@ const StoryReader = () => {
           bookmarkedStories.splice(index, 1);
         }
       }
-      localStorage.setItem('bookmarkedStories', JSON.stringify(bookmarkedStories));
+      safeSetJSON('bookmarkedStories', bookmarkedStories);
       toast.success(newIsBookmarked ? 'Story bookmarked!' : 'Bookmark removed');
     } catch (error) {
       console.error('Error updating bookmark status:', error);
@@ -260,6 +607,22 @@ const StoryReader = () => {
     setShowShareDialog(false);
   };
 
+  // Loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <div className="container mx-auto px-4 py-8">
+          <div className="flex flex-col items-center justify-center min-h-[60vh]">
+            <Loader2 className="h-12 w-12 animate-spin text-purple-600 mb-4" />
+            <p className="text-muted-foreground">Loading story...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Story not found
   if (!story) {
     return (
       <div className="min-h-screen bg-background">
@@ -267,7 +630,15 @@ const StoryReader = () => {
         <div className="container mx-auto px-4 py-8">
           <div className="text-center">
             <h1 className="text-2xl font-bold mb-4">Story not found</h1>
-            <Button onClick={() => router.push('/')}>Go back to home</Button>
+            <p className="text-muted-foreground mb-6">The story you're looking for doesn't exist or has been removed.</p>
+            <div className="flex gap-4 justify-center">
+              <Button onClick={() => router.push('/explore')} variant="default">
+                Explore Stories
+              </Button>
+              <Button onClick={() => router.push('/')} variant="outline">
+                Go back to home
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -289,26 +660,41 @@ const StoryReader = () => {
             Back to Home
           </Button>
 
-          <article className="bg-card border rounded-lg overflow-hidden shadow-lg">
-            <div className="aspect-[2/1] overflow-hidden">
-              <img
-                src={story.coverImage}
-                alt={story.title}
-                className="w-full h-full object-cover"
-              />
-            </div>
+          <article className="bg-white border rounded-lg overflow-hidden shadow-lg">
+            {/* Cover Image - Show if coverImage exists */}
+            {story.coverImage && (
+              <div className="w-full h-64 md:h-80 lg:h-96 overflow-hidden bg-gradient-to-br from-purple-100 to-pink-100">
+                <img
+                  src={story.coverImage}
+                  alt={story.title}
+                  className="w-full h-full object-cover object-center"
+                  onError={(e) => {
+                    // Hide image if it fails to load
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              </div>
+            )}
 
-            <div className="p-8">
-              <div className="flex items-center gap-4 mb-4">
+            <div className="p-6 md:p-8">
+              {/* Title - Show at top */}
+              <h1 className="text-3xl md:text-4xl font-bold mb-4 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+                {story.title}
+              </h1>
+
+              {/* Author and Actions */}
+              <div className="flex items-center justify-between gap-4 mb-6 pb-4 border-b">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <span>by {story.author}</span>
+                  <span>by {story.author || 'Anonymous'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
                     onClick={handleFollow}
                     variant="outline"
                     size="sm"
-                    className={`text-xs ${isFollowing ? 'bg-purple-50 border-purple-200 text-purple-700' : 'border-gray-200 hover:bg-purple-50'}`}
+                    className={`text-xs ${isFollowing ? 'bg-purple-50 border-purple-200 text-purple-700' : 'border-gray-200 hover:bg-purple-50'} ${!user ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    disabled={!user}
+                    title={!user ? 'Login to follow authors' : ''}
                   >
                     <UserPlus className="h-3 w-3 mr-1" />
                     {isFollowing ? 'Following' : 'Follow'}
@@ -324,23 +710,22 @@ const StoryReader = () => {
                 </div>
               </div>
 
-              <h1 className="text-4xl font-bold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-                {story.title}
-              </h1>
-
-              <div className="flex items-center justify-between mb-8 pb-6 border-b">
-                <div className="flex items-center gap-6 text-sm text-muted-foreground">
+              {/* Stats and Share */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-6 border-b">
+                <div className="flex flex-wrap items-center gap-3 sm:gap-6 text-sm text-muted-foreground">
                   <div className="flex items-center gap-2">
                     <Eye className="h-4 w-4" />
-                    <span>{story.views?.toLocaleString()} views</span>
+                    <span>{story.views?.toLocaleString() || 0} views</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleLike}
-                      className="flex items-center gap-1 hover:text-red-600 transition-colors"
+                      className={`flex items-center gap-1 hover:text-red-600 transition-colors ${!user ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={!user}
+                      title={!user ? 'Login to like stories' : ''}
                     >
                       <Heart className={`h-4 w-4 ${isLiked ? 'fill-red-500 text-red-500' : 'text-red-500'}`} />
-                      <span>{likes?.toLocaleString()} likes</span>
+                      <span>{likes?.toLocaleString() || 0} likes</span>
                     </button>
                   </div>
                 </div>
@@ -348,7 +733,7 @@ const StoryReader = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                  className="text-purple-600 border-purple-200 hover:bg-purple-50 w-full sm:w-auto"
                   onClick={handleShare}
                 >
                   <Share2 className="mr-2 h-4 w-4" />
@@ -356,13 +741,47 @@ const StoryReader = () => {
                 </Button>
               </div>
 
+              {/* Story Content */}
               <div className="prose prose-lg max-w-none">
-                <div className="text-gray-800 leading-relaxed text-lg whitespace-pre-wrap">
-                  {story.content}
-                </div>
+                {story.content && story.content.trim() ? (
+                  <div className="text-gray-800 dark:text-gray-200 leading-relaxed text-base md:text-lg">
+                    {story.content.split('\n\n\n').filter((p: string) => p.trim()).map((paragraph: string, idx: number) => {
+                      // Check if paragraph is a heading (starts with ** and ends with **)
+                      const isHeading = paragraph.trim().match(/^\*\*(.+?)\*\*$/);
+                      if (isHeading) {
+                        return (
+                          <h1 key={idx} className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-8 mb-6 first:mt-0 text-center">
+                            {isHeading[1]}
+                          </h1>
+                        );
+                      }
+
+                      // Regular paragraph with bold text support
+                      const parts = paragraph.split(/(\*\*.+?\*\*)/g);
+                      return (
+                        <p key={idx} className="mb-6 whitespace-pre-wrap leading-relaxed">
+                          {parts.map((part: string, partIdx: number) => {
+                            if (part.startsWith('**') && part.endsWith('**')) {
+                              return (
+                                <strong key={partIdx} className="font-bold text-gray-900 dark:text-gray-100">
+                                  {part.slice(2, -2)}
+                                </strong>
+                              );
+                            }
+                            return <span key={partIdx}>{part}</span>;
+                          })}
+                        </p>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <p>Story content is not available.</p>
+                  </div>
+                )}
               </div>
 
-              <CommentSection />
+              <CommentSection user={user} isUserLoading={isUserLoading} />
             </div>
           </article>
         </div>
@@ -374,7 +793,7 @@ const StoryReader = () => {
           <DialogHeader>
             <DialogTitle>Share this story</DialogTitle>
           </DialogHeader>
-          <div className="grid grid-cols-3 gap-4 py-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 py-4">
             <button
               onClick={() => handleSocialShare('facebook')}
               className="flex flex-col items-center gap-2 p-4 rounded-lg hover:bg-blue-50 transition-colors"

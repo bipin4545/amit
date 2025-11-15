@@ -3,6 +3,7 @@ import { Quicksand } from "next/font/google";
 import { Providers } from "./providers";
 import StructuredData from "./components/StructuredData";
 import AgeVerificationDialog from "./components/AgeVerificationDialog";
+import MaintenanceMode from "./components/MaintenanceMode";
 import "./globals.css";
 import "./index.css";
 import type { Metadata, Viewport } from 'next';
@@ -87,6 +88,17 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://smutstoryfinder.ai',
   },
+  icons: {
+    icon: [
+      { url: '/header-logo.webp', type: 'image/webp' },
+      { url: '/header-logo.webp', type: 'image/webp', sizes: '32x32' },
+      { url: '/header-logo.webp', type: 'image/webp', sizes: '16x16' },
+    ],
+    apple: [
+      { url: '/header-logo.webp', type: 'image/webp' },
+    ],
+    shortcut: '/header-logo.webp',
+  },
 };
 
 export default function RootLayout({
@@ -96,10 +108,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <head>
+      <body className={quicksand.className} suppressHydrationWarning>
         <StructuredData />
-      </head>
-      <body className={quicksand.className}>
+        <MaintenanceMode />
         <Providers>
           {children}
         </Providers>

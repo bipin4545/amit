@@ -16,7 +16,7 @@ interface Comment {
   replies?: Comment[];
 }
 
-const CommentSection = () => {
+const CommentSection = ({ user, isUserLoading }: { user: any, isUserLoading?: boolean }) => {
   const [comments, setComments] = useState<Comment[]>([
     {
       id: 1,
@@ -48,6 +48,11 @@ const CommentSection = () => {
   const [replyText, setReplyText] = useState('');
 
   const handleSubmitComment = () => {
+    if (!user) {
+      toast.error('Please login to post comments');
+      return;
+    }
+
     if (!newComment.trim()) return;
     
     const comment: Comment = {
@@ -76,6 +81,11 @@ const CommentSection = () => {
   };
 
   const handleSubmitReply = (commentId: number) => {
+    if (!user) {
+      toast.error('Please login to post replies');
+      return;
+    }
+
     if (!replyText.trim()) return;
     
     const reply: Comment = {
@@ -113,19 +123,52 @@ const CommentSection = () => {
       
       {/* Add Comment */}
       <div className="mb-8">
-        <Textarea
-          placeholder="Share your thoughts about this story..."
-          value={newComment}
-          onChange={(e) => setNewComment(e.target.value)}
-          className="mb-4 border-purple-200 focus:border-purple-400"
-          rows={3}
-        />
-        <Button 
-          onClick={handleSubmitComment}
-          className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
-        >
-          Post Comment
-        </Button>
+        {isUserLoading ? (
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-purple-600 mx-auto mb-2"></div>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Checking authentication...
+              </p>
+            </div>
+          </div>
+        ) : user ? (
+          <>
+            <Textarea
+              placeholder="Share your thoughts about this story..."
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              className="mb-4 border-purple-200 focus:border-purple-400"
+              rows={3}
+            />
+            <Button 
+              onClick={handleSubmitComment}
+              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+            >
+              Post Comment
+            </Button>
+          </>
+        ) : (
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
+            <div className="text-center">
+              <div className="text-gray-600 dark:text-gray-300 mb-2">
+                <svg className="w-8 h-8 mx-auto mb-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                <p className="font-medium">Login to Comment</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                  Join the conversation! Login to share your thoughts about this story.
+                </p>
+              </div>
+              <Button 
+                onClick={() => window.location.href = '/auth/login'}
+                className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+              >
+                Login to Comment
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
       
       {/* Comments List */}
@@ -156,13 +199,15 @@ const CommentSection = () => {
                     <span>{comment.likes}</span>
                   </button>
                   
-                  <button 
-                    onClick={() => handleReply(comment.id)}
-                    className="flex items-center gap-1 text-gray-500 hover:text-purple-600 transition-colors"
-                  >
-                    <Reply className="h-4 w-4" />
-                    Reply
-                  </button>
+                  {user && (
+                    <button 
+                      onClick={() => handleReply(comment.id)}
+                      className="flex items-center gap-1 text-gray-500 hover:text-purple-600 transition-colors"
+                    >
+                      <Reply className="h-4 w-4" />
+                      Reply
+                    </button>
+                  )}
                   
                   <button 
                     onClick={() => handleReport(comment.id)}
@@ -174,7 +219,7 @@ const CommentSection = () => {
                 </div>
                 
                 {/* Reply Input */}
-                {replyTo === comment.id && (
+                {replyTo === comment.id && user && (
                   <div className="mt-3 ml-8">
                     <Textarea
                       placeholder="Write a reply..."

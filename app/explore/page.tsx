@@ -1,76 +1,206 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Search, TrendingUp, Calendar, Eye, Heart } from 'lucide-react';
+import { Search, TrendingUp, Calendar, Eye, Heart, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+import type { Story, StoryWithAuthor } from '@/lib/database.types';
+import { safeParseJSON } from '@/lib/utils';
+
+interface StoryDisplay {
+  id: string;
+  title: string;
+  author: string;
+  category: string;
+  views: number;
+  likes: number;
+  preview: string;
+  isHot?: boolean;
+  isNew?: boolean;
+  slug?: string;
+  coverImage?: string | null;
+  created_at?: string;
+}
 
 const Explore = () => {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [stories, setStories] = useState<StoryDisplay[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const categories = [
     'All', 'Romance', 'Steamy', 'Contemporary', 'Historical', 'Fantasy', 'LGBTQ+', 'Dark Romance'
   ];
 
-  const trendingStories = [
-    {
-      id: 1,
-      title: "The Billionaire's Obsession",
-      author: "RomanceQueen",
-      category: "Contemporary",
-      views: 15420,
-      likes: 892,
-      chapters: 12,
-      preview: "When innocent Emma starts working for the ruthless billionaire...",
-      isHot: true,
-      content: "Emma's first day at Morrison Industries was nothing like she expected. The towering glass building in downtown Manhattan was intimidating enough, but when she stepped into the CEO's office, she knew her life was about to change forever.\n\nAlexander Morrison was everything the rumors said and more. Powerful, demanding, and devastatingly handsome. His steel-gray eyes seemed to see right through her, and when he spoke, his voice sent shivers down her spine."
-    },
-    {
-      id: 2,
-      title: "Vampire's Forbidden Love",
-      author: "DarkFantasy",
-      category: "Fantasy",
-      views: 12350,
-      likes: 743,
-      chapters: 8,
-      preview: "In a world where vampires and humans coexist...",
-      isNew: true,
-      content: "The night was darker than usual when Lydia first saw him. Standing in the shadows of the old cathedral, his pale skin seemed to glow in the moonlight. She should have been afraid, should have run, but something about him drew her closer.\n\n'You shouldn't be here,' he whispered, his voice like velvet in the darkness. 'It's not safe for someone like you.'"
-    },
-    {
-      id: 3,
-      title: "The Duke's Secret",
-      author: "HistoricalRomance",
-      category: "Historical",
-      views: 9876,
-      likes: 654,
-      chapters: 15,
-      preview: "Set in Victorian England, Lady Catherine discovers...",
-      isHot: true,
-      content: "Lady Catherine Ashford had always been the perfect daughter, the perfect lady of society. But when she stumbled upon the Duke of Ravenshollow in his private study, surrounded by forbidden books and maps, she realized there was much more to the mysterious nobleman than met the eye.\n\n'What are you doing here?' he demanded, his dark eyes flashing with something between anger and desire."
-    }
-  ];
+  // Fetch stories from Supabase
+  useEffect(() => {
+    fetchStories();
+  }, []);
 
-  const handleReadStory = (story: any) => {
+  const fetchStories = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Check if Supabase is configured (not placeholder)
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+      
+      if (!supabaseUrl || !supabaseKey || 
+          supabaseUrl.includes('placeholder') || 
+          supabaseKey.includes('placeholder')) {
+        // Supabase not configured - show empty state
+        console.log('⚠️ Supabase not configured. Stories will only show when database is connected.');
+        setStories([]);
+        setError('Database not configured. Please configure Supabase to view stories.');
+        return;
+      }
+
+      // Try to fetch from Supabase
+      // Query without status field (works with basic setup)
+      let { data, error: supabaseError } = await supabase
+        .from('stories')
+        .select(`
+          id,
+          user_id,
+          title,
+          content,
+          excerpt,
+          slug,
+          views,
+          likes,
+          categories,
+          tags,
+          is_public,
+          cover_image,
+          created_at
+        `)
+        .eq('is_public', true)
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      // Handle errors gracefully
+      if (supabaseError) {
+        // Better error logging - handle empty error objects
+        const errorMessage = supabaseError.message || 
+                            supabaseError.code || 
+                            (typeof supabaseError === 'object' && Object.keys(supabaseError).length > 0 
+                              ? JSON.stringify(supabaseError) 
+                              : 'Database connection or table issue');
+        
+        // Log error
+        console.error('❌ Supabase query error:', errorMessage);
+        setError('Failed to load stories from database. Please try again later.');
+        setStories([]);
+        return;
+      }
+
+      // If we have data, try to enrich with author info (optional)
+      if (data && data.length > 0) {
+        // Try to get user profiles separately (won't fail if it doesn't work)
+        try {
+          const userIds = data.map((s: any) => s.user_id).filter(Boolean);
+          if (userIds.length > 0) {
+            const { data: profiles } = await supabase
+              .from('user_profiles')
+              .select('id, username, full_name')
+              .in('id', userIds);
+            
+            // Create a map for quick lookup
+            const profileMap = new Map();
+            if (profiles) {
+              profiles.forEach((p: any) => {
+                profileMap.set(p.id, p);
+              });
+            }
+            
+            // Add author info to stories
+            data = data.map((story: any) => ({
+              ...story,
+              user_profiles: profileMap.get(story.user_id) || null
+            }));
+          }
+        } catch (profileError) {
+          // Ignore profile fetch errors, continue without author info
+          console.log('Could not fetch author profiles, continuing without them');
+        }
+      }
+
+      if (data && data.length > 0) {
+        // Transform Supabase data to display format
+        const transformedStories: StoryDisplay[] = data.map((story: any) => {
+          const isRecent = new Date(story.created_at) > new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+          const isPopular = story.views > 100 || story.likes > 50;
+          
+          return {
+            id: story.id,
+            title: story.title,
+            author: story.user_profiles?.username || story.user_profiles?.full_name || 'Anonymous',
+            category: story.categories?.[0] || story.tags?.[0] || 'Romance',
+            views: story.views || 0,
+            likes: story.likes || 0,
+            preview: story.excerpt || story.content?.substring(0, 150) + '...' || '',
+            isHot: isPopular,
+            isNew: isRecent,
+            slug: story.slug,
+            coverImage: story.cover_image || null,
+            created_at: story.created_at
+          };
+        });
+        
+        setStories(transformedStories);
+      } else {
+        // No stories in database - show empty state
+        console.log('⚠️ No published stories found in database. Stories will only show when published.');
+        setStories([]);
+      }
+    } catch (err) {
+      console.error('❌ Error fetching stories:', err);
+      setError('Failed to load stories. Please try again later.');
+      setStories([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Filter stories based on search and category
+  const filteredStories = stories.filter((story) => {
+    const matchesSearch = searchQuery === '' || 
+      story.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      story.author.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      story.preview.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    const matchesCategory = selectedCategory === 'all' || 
+      story.category.toLowerCase() === selectedCategory.toLowerCase();
+    
+    return matchesSearch && matchesCategory;
+  });
+
+  const handleReadStory = (story: StoryDisplay) => {
+    if (story.slug) {
+      router.push(`/story/${story.slug}`);
+    } else {
     router.push(`/story/${story.id}`);
+    }
   };
 
   return (
     <>
-      <div className="min-h-screen bg-background">
+      <div className="min-h-screen bg-background dark:bg-gray-900 transition-colors duration-200">
         <Header />
         
         <div className="container mx-auto px-4 py-8">
           <div className="max-w-6xl mx-auto">
             <div className="text-center mb-8">
               <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-4">Explore Stories</h1>
-              <p className="text-muted-foreground text-lg">Discover amazing stories from our community</p>
+              <p className="text-muted-foreground dark:text-gray-300 text-lg">Discover amazing stories from our community</p>
             </div>
 
             {/* Search Bar */}
@@ -80,7 +210,7 @@ const Explore = () => {
                 placeholder="Search for stories, authors, or tags..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 h-12 text-lg border-purple-200 focus:border-purple-400"
+                className="pl-10 h-12 text-lg border-purple-200 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 focus:border-purple-400"
               />
             </div>
 
@@ -95,7 +225,7 @@ const Explore = () => {
                   className={`rounded-full ${
                     selectedCategory === category.toLowerCase() 
                       ? "bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600" 
-                      : "border-purple-200 text-purple-700 hover:bg-purple-50"
+                      : "border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20"
                   }`}
                 >
                   {category}
@@ -103,34 +233,103 @@ const Explore = () => {
               ))}
             </div>
 
-            {/* Trending Section */}
+            {/* Loading State */}
+            {loading && (
+              <div className="flex flex-col items-center justify-center py-20">
+                <Loader2 className="h-12 w-12 animate-spin text-purple-600 mb-4" />
+                <p className="text-muted-foreground dark:text-gray-400">Loading stories...</p>
+              </div>
+            )}
+
+            {/* Error State */}
+            {error && !loading && (
+              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6 text-center">
+                <p className="text-red-600 dark:text-red-400 mb-4">{error}</p>
+                <Button 
+                  onClick={fetchStories}
+                  variant="outline"
+                  className="border-red-300 text-red-600 hover:bg-red-50"
+                >
+                  Try Again
+                </Button>
+              </div>
+            )}
+
+            {/* No Results */}
+            {!loading && !error && filteredStories.length === 0 && (
+              <div className="text-center py-20">
+                <Search className="h-16 w-16 text-muted-foreground mx-auto mb-4 opacity-20" />
+                <h3 className="text-xl font-semibold mb-2 dark:text-gray-200">No stories found</h3>
+                <p className="text-muted-foreground dark:text-gray-400 mb-4">
+                  {searchQuery || selectedCategory !== 'all' 
+                    ? 'Try adjusting your search or filters'
+                    : 'No stories have been published yet. Be the first to create one!'}
+                </p>
+                {(searchQuery || selectedCategory !== 'all') && (
+                  <Button
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCategory('all');
+                    }}
+                    variant="outline"
+                  >
+                    Clear Filters
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Stories Grid */}
+            {!loading && !error && filteredStories.length > 0 && (
             <div className="mb-8">
-              <div className="flex items-center gap-2 mb-4">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
                 <TrendingUp className="h-5 w-5 text-orange-500" />
-                <h2 className="text-4xl font-semibold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">Trending Now</h2>
+                    <h2 className="text-2xl font-semibold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+                      {selectedCategory === 'all' ? 'All Stories' : `${selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1)} Stories`}
+                    </h2>
+                  </div>
+                  <p className="text-sm text-muted-foreground dark:text-gray-400">
+                    {filteredStories.length} {filteredStories.length === 1 ? 'story' : 'stories'} found
+                  </p>
               </div>
               
               <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {trendingStories.map((story) => (
+                  {filteredStories.map((story) => (
                   <div
                     key={story.id}
-                    className="bg-card border rounded-lg p-6 hover:shadow-lg transition-shadow cursor-pointer"
+                      className="bg-card dark:bg-gray-800 border dark:border-gray-700 rounded-lg overflow-hidden hover:shadow-lg transition-all hover:scale-[1.02] cursor-pointer"
                     onClick={() => handleReadStory(story)}
                   >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex gap-2">
-                        {story.isHot && <Badge variant="destructive">Hot</Badge>}
-                        {story.isNew && <Badge className="bg-green-500">New</Badge>}
-                      </div>
-                      <Badge variant="outline" className="border-purple-200 text-purple-700">{story.category}</Badge>
+                    {/* Cover Image */}
+                    <div className="relative aspect-video max-h-64 overflow-hidden rounded-t-lg bg-gray-100 dark:bg-gray-700">
+                      <img
+                        src={story.coverImage || "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=400&h=225&fit=crop&crop=center"}
+                        alt={story.title}
+                        className="w-full h-full object-cover object-center"
+                        style={{ objectPosition: 'center' }}
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.src = "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=400&h=225&fit=crop&crop=center";
+                        }}
+                      />
                     </div>
                     
-                    <h3 className="text-lg font-semibold mb-2 hover:text-purple-600 transition-colors">{story.title}</h3>
-                    <p className="text-sm text-muted-foreground mb-2">by {story.author}</p>
-                    <p className="text-muted-foreground text-sm mb-4">{story.preview}</p>
+                    <div className="p-4 md:p-6">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-3 gap-2">
+                        <div className="flex flex-wrap gap-1">
+                          {story.isHot && <Badge variant="destructive" className="text-xs">Hot</Badge>}
+                            {story.isNew && <Badge className="bg-green-500 hover:bg-green-600 text-xs">New</Badge>}
+                        </div>
+                        <Badge variant="outline" className="border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-400 text-xs w-fit">{story.category}</Badge>
+                      </div>
+                      
+                        <h3 className="text-base md:text-lg font-semibold mb-2 dark:text-gray-100 hover:text-purple-600 dark:hover:text-purple-400 transition-colors line-clamp-2">{story.title}</h3>
+                      <p className="text-sm text-muted-foreground dark:text-gray-400 mb-2">by {story.author}</p>
+                        <p className="text-muted-foreground dark:text-gray-300 text-sm mb-4 line-clamp-3">{story.preview}</p>
                     
-                    <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
-                      <div className="flex items-center gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-muted-foreground dark:text-gray-400 mb-4">
+                      <div className="flex items-center gap-3 sm:gap-4">
                         <div className="flex items-center gap-1">
                           <Eye className="h-4 w-4" />
                           {story.views.toLocaleString()}
@@ -140,22 +339,23 @@ const Explore = () => {
                           {story.likes}
                         </div>
                       </div>
-                      <span>{story.chapters} chapters</span>
                     </div>
                     
-                    <Button 
-                      className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleReadStory(story);
-                      }}
-                    >
-                      Read Story
-                    </Button>
+                      <Button 
+                        className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-sm py-2"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReadStory(story);
+                        }}
+                      >
+                        Read Story
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>

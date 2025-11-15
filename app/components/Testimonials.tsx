@@ -1,8 +1,37 @@
+'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Star } from 'lucide-react';
 
 const Testimonials = () => {
+  const [sectionContent, setSectionContent] = useState({
+    title: "What Our Users Say",
+    subtitle: "Join thousands of satisfied readers who've found their perfect stories"
+  });
+
+  useEffect(() => {
+    const fetchContent = async () => {
+      try {
+        const response = await fetch(`/api/admin/content?t=${Date.now()}`, {
+          cache: 'no-store'
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.content?.testimonials) {
+            setSectionContent(data.content.testimonials);
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching testimonials content:', error);
+      }
+    };
+    fetchContent();
+    
+    const handleContentUpdate = () => fetchContent();
+    window.addEventListener('contentUpdated', handleContentUpdate);
+    return () => window.removeEventListener('contentUpdated', handleContentUpdate);
+  }, []);
+
   const testimonials = [
     {
       name: "Sarah M.",
@@ -25,20 +54,20 @@ const Testimonials = () => {
   ];
 
   return (
-    <section className="py-20 bg-gradient-to-br from-purple-50 to-pink-50">
+    <section className="py-20 bg-gradient-to-br from-purple-50 to-pink-50 dark:from-gray-800 dark:to-gray-900 transition-colors duration-200">
       <div className="container mx-auto px-4">
         <div className="text-center mb-16">
           <h2 className="text-4xl md:text-5xl font-bold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-            What Our Users Say
+            {sectionContent.title}
           </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            Join thousands of satisfied readers who've found their perfect stories
+          <p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
+            {sectionContent.subtitle}
           </p>
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
           {testimonials.map((testimonial, index) => (
-            <div key={index} className="bg-white rounded-xl shadow-lg p-8 hover:shadow-xl transition-shadow duration-300">
+            <div key={index} className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-8 hover:shadow-xl transition-shadow duration-300">
               <div className="flex items-center mb-4">
                 <img 
                   src={testimonial.avatar} 
@@ -46,7 +75,7 @@ const Testimonials = () => {
                   className="w-12 h-12 rounded-full object-cover mr-4"
                 />
                 <div>
-                  <h4 className="font-semibold text-gray-800">{testimonial.name}</h4>
+                  <h4 className="font-semibold text-gray-800 dark:text-gray-100">{testimonial.name}</h4>
                   <div className="flex items-center">
                     {[...Array(testimonial.rating)].map((_, i) => (
                       <Star key={i} className="h-4 w-4 text-yellow-400 fill-current" />
@@ -54,7 +83,7 @@ const Testimonials = () => {
                   </div>
                 </div>
               </div>
-              <p className="text-gray-600 leading-relaxed italic">"{testimonial.text}"</p>
+              <p className="text-gray-600 dark:text-gray-300 leading-relaxed italic">"{testimonial.text}"</p>
             </div>
           ))}
         </div>

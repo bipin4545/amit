@@ -1,232 +1,286 @@
-// Authentication System
+// Authentication System using Supabase Auth
+import { supabase } from './supabase';
+
 interface User {
   id: string;
   email: string;
-  name: string;
-  createdAt: Date;
-  emailVerified: boolean;
-  verificationToken?: string;
-  tokenExpiry?: Date;
+  name?: string;
+  createdAt?: Date;
+  emailVerified?: boolean;
 }
 
 class AuthManager {
-  private static readonly USER_KEY = 'auth_user';
-  private static readonly SESSION_KEY = 'auth_session';
-
-  // User Management
-  static register(email: string, password: string, name: string): Promise<User> {
-    return new Promise((resolve, reject) => {
-      // Simulate API call delay
-      setTimeout(() => {
-        try {
-          // Check if user already exists
-          const existingUsers = JSON.parse(localStorage.getItem('registered_users') || '[]');
-          const userExists = existingUsers.find((u: any) => u.email === email);
-
-          if (userExists) {
-            reject(new Error('User already exists with this email'));
-            return;
-          }
-
-          // Generate verification token
-          const verificationToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-          const tokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-
-          // Create new user
-          const user: User = {
-            id: Date.now().toString(),
-            email,
-            name,
-            createdAt: new Date(),
-            emailVerified: false,
-            verificationToken,
-            tokenExpiry
-          };
-
-          // Store user with password
-          existingUsers.push({ ...user, password });
-          localStorage.setItem('registered_users', JSON.stringify(existingUsers));
-
-          // Send verification email (simulated)
-          this.sendVerificationEmail(user);
-
-          resolve(user);
-        } catch (error) {
-          reject(error);
-        }
-      }, 1000);
-    });
-  }
-
-  static login(email: string, password: string): Promise<User> {
-    return new Promise((resolve, reject) => {
-      // Simulate API call delay
-      setTimeout(() => {
-        try {
-          const users = JSON.parse(localStorage.getItem('registered_users') || '[]');
-          const user = users.find((u: any) => u.email === email && u.password === password);
-
-          if (!user) {
-            reject(new Error('Invalid email or password'));
-            return;
-          }
-
-          // Check if email is verified
-          if (!user.emailVerified) {
-            reject(new Error('Please verify your email address before signing in. Check your email for the verification link.'));
-            return;
-          }
-
-          // Create session user (without password)
-          const sessionUser = {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            createdAt: user.createdAt,
-            emailVerified: user.emailVerified
-          };
-
-          localStorage.setItem(this.USER_KEY, JSON.stringify(sessionUser));
-          sessionStorage.setItem(this.SESSION_KEY, 'true');
-
-          resolve(sessionUser);
-        } catch (error) {
-          reject(error);
-        }
-      }, 500);
-    });
-  }
-
-  // Email Verification
-  static sendVerificationEmail(user: User): void {
-    // Simulate sending email
-    const verificationUrl = `${window.location.origin}/verify-email?token=${user.verificationToken}`;
-
-    // In a real app, this would send an actual email
-    console.log('📧 Verification email sent to:', user.email);
-    console.log('🔗 Verification URL:', verificationUrl);
-    console.log('⏰ Token expires:', user.tokenExpiry);
-
-    // Store in localStorage for demo purposes (in real app, this would be emailed)
-    const pendingVerifications = JSON.parse(localStorage.getItem('pending_verifications') || '[]');
-    pendingVerifications.push({
-      email: user.email,
-      token: user.verificationToken,
-      url: verificationUrl,
-      sentAt: new Date(),
-      expiresAt: user.tokenExpiry
-    });
-    localStorage.setItem('pending_verifications', JSON.stringify(pendingVerifications));
-
-    // Show verification link in console for demo
-    setTimeout(() => {
-      console.log('🎯 DEMO: Click this link to verify your email:');
-      console.log(verificationUrl);
-    }, 2000);
-  }
-
-  static verifyEmail(token: string): Promise<User> {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        try {
-          const users = JSON.parse(localStorage.getItem('registered_users') || '[]');
-          const userIndex = users.findIndex((u: any) => u.verificationToken === token);
-
-          if (userIndex === -1) {
-            reject(new Error('Invalid verification token'));
-            return;
-          }
-
-          const user = users[userIndex];
-
-          // Check if token is expired
-          if (user.tokenExpiry && new Date(user.tokenExpiry) < new Date()) {
-            reject(new Error('Verification token has expired. Please request a new one.'));
-            return;
-          }
-
-          // Mark email as verified
-          user.emailVerified = true;
-          delete user.verificationToken;
-          delete user.tokenExpiry;
-
-          // Update users array
-          users[userIndex] = user;
-          localStorage.setItem('registered_users', JSON.stringify(users));
-
-          // Return user without password
-          const verifiedUser = {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            createdAt: user.createdAt,
-            emailVerified: true
-          };
-
-          resolve(verifiedUser);
-        } catch (error) {
-          reject(error);
-        }
-      }, 500);
-    });
-  }
-
-  static resendVerificationEmail(email: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        try {
-          const users = JSON.parse(localStorage.getItem('registered_users') || '[]');
-          const user = users.find((u: any) => u.email === email && !u.emailVerified);
-
-          if (!user) {
-            reject(new Error('No unverified account found with this email'));
-            return;
-          }
-
-          // Generate new token
-          user.verificationToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-          user.tokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-          // Update users
-          localStorage.setItem('registered_users', JSON.stringify(users));
-
-          // Send email again
-          this.sendVerificationEmail(user);
-
-          resolve();
-        } catch (error) {
-          reject(error);
-        }
-      }, 500);
-    });
-  }
-
-  static logout(): void {
-    localStorage.removeItem(this.USER_KEY);
-    sessionStorage.removeItem(this.SESSION_KEY);
-  }
-
-  static getCurrentUser(): User | null {
+  // Registration
+  static async register(email: string, password: string, name?: string): Promise<User> {
     try {
-      const userStr = localStorage.getItem(this.USER_KEY);
-      return userStr ? JSON.parse(userStr) : null;
-    } catch {
+      const redirectUrl = typeof window !== 'undefined' 
+        ? `${window.location.origin}/auth/callback`
+        : `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/auth/callback`;
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            name: name || email.split('@')[0], // Use email prefix as name if not provided
+          },
+          emailRedirectTo: redirectUrl,
+        }
+      });
+
+      if (error) {
+        // Better error messages
+        if (error.message.includes('fetch')) {
+          throw new Error('Unable to connect to authentication server. Please check your internet connection.');
+        }
+        throw new Error(error.message);
+      }
+
+      if (!data.user) {
+        throw new Error('Registration failed - no user data returned');
+      }
+
+      // Return user object
+      return {
+        id: data.user.id,
+        email: data.user.email!,
+        name: data.user.user_metadata?.name || name,
+        createdAt: new Date(data.user.created_at),
+        emailVerified: data.user.email_confirmed_at ? true : false,
+      };
+    } catch (error: any) {
+      console.error('Registration error:', error);
+      throw new Error(error.message || 'Registration failed');
+    }
+  }
+
+  // Login
+  static async login(email: string, password: string): Promise<User> {
+    try {
+      // Check if email verification is required from settings
+      let requireEmailVerification = false;
+      try {
+        const settingsResponse = await fetch('/api/admin/settings/public');
+        if (settingsResponse.ok) {
+          const settingsData = await settingsResponse.json();
+          requireEmailVerification = settingsData.requireEmailVerification || false;
+        }
+      } catch (error) {
+        // If settings check fails, default to requiring email verification for security
+        requireEmailVerification = true;
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (!data.user) {
+        throw new Error('Login failed - no user data returned');
+      }
+
+      // Check if email is verified (only if required by settings)
+      if (requireEmailVerification && !data.user.email_confirmed_at) {
+        throw new Error('Please verify your email address before signing in. Check your email for the verification link.');
+      }
+
+      return {
+        id: data.user.id,
+        email: data.user.email!,
+        name: data.user.user_metadata?.name,
+        createdAt: new Date(data.user.created_at),
+        emailVerified: !!data.user.email_confirmed_at,
+      };
+    } catch (error: any) {
+      throw new Error(error.message || 'Login failed');
+    }
+  }
+
+  // Logout
+  static async logout(): Promise<void> {
+    try {
+      // Sign out from Supabase
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        throw new Error(error.message);
+      }
+      
+      // Clear cookies (if in browser environment)
+      if (typeof document !== 'undefined') {
+        // Clear access token cookie
+        document.cookie = 'sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+        // Clear refresh token cookie
+        document.cookie = 'sb-refresh-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+        // Clear any other auth cookies
+        document.cookie = 'sb-auth-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+      }
+      
+      // Clear localStorage (if in browser environment)
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('sb-auth-token');
+        localStorage.removeItem('supabase.auth.token');
+      }
+    } catch (error: any) {
+      throw new Error(error.message || 'Logout failed');
+    }
+  }
+
+  // Get current user (silently handles missing session for public pages)
+  static async getCurrentUser(): Promise<User | null> {
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser();
+
+      // Silently ignore "Auth session missing" errors (normal for public pages)
+      if (error) {
+        const errorMessage = error.message || error.toString() || '';
+        if (errorMessage.includes('session missing') || 
+            errorMessage.includes('Auth session missing') ||
+            errorMessage.includes('AuthSessionMissingError')) {
+          // This is normal for public pages, don't log as error
+          return null;
+        }
+        // Only log actual errors (not session missing)
+        console.error('Error getting current user:', error);
+        return null;
+      }
+
+      if (!user) {
+        return null;
+      }
+
+      return {
+        id: user.id,
+        email: user.email!,
+        name: user.user_metadata?.name,
+        createdAt: new Date(user.created_at),
+        emailVerified: !!user.email_confirmed_at,
+      };
+    } catch (error: any) {
+      // Silently handle "Auth session missing" errors
+      const errorMessage = error?.message || error?.toString() || '';
+      if (errorMessage.includes('session missing') || 
+          errorMessage.includes('Auth session missing') ||
+          errorMessage.includes('AuthSessionMissingError')) {
+        // Normal for public pages, return null silently
+        return null;
+      }
+      // Log other errors
+      console.error('Error in getCurrentUser:', error);
       return null;
     }
   }
 
-  static isAuthenticated(): boolean {
-    return this.getCurrentUser() !== null && sessionStorage.getItem(this.SESSION_KEY) === 'true';
+  // Check if authenticated (async check with Supabase session)
+  static async isAuthenticated(): Promise<boolean> {
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      
+      // Silently ignore "Auth session missing" errors (normal for public pages)
+      if (error) {
+        const errorMessage = error.message || error.toString() || '';
+        if (errorMessage.includes('session missing') || 
+            errorMessage.includes('Auth session missing') ||
+            errorMessage.includes('AuthSessionMissingError')) {
+          return false;
+        }
+        console.error('Error checking authentication:', error);
+        return false;
+      }
+      
+      return !!session;
+    } catch (error: any) {
+      const errorMessage = error?.message || error?.toString() || '';
+      if (errorMessage.includes('session missing') || 
+          errorMessage.includes('Auth session missing') ||
+          errorMessage.includes('AuthSessionMissingError')) {
+        return false;
+      }
+      console.error('Error in isAuthenticated:', error);
+      return false;
+    }
   }
 
-  // Password Reset (Mock)
-  static requestPasswordReset(email: string): Promise<void> {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        console.log(`Password reset requested for: ${email}`);
-        resolve();
-      }, 500);
-    });
+  // Email verification
+  static async verifyEmail(token: string): Promise<User> {
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        token_hash: token,
+        type: 'email',
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (!data.user) {
+        throw new Error('Email verification failed');
+      }
+
+      return {
+        id: data.user.id,
+        email: data.user.email!,
+        name: data.user.user_metadata?.name,
+        createdAt: new Date(data.user.created_at),
+        emailVerified: true,
+      };
+    } catch (error: any) {
+      throw new Error(error.message || 'Email verification failed');
+    }
+  }
+
+  // Resend verification email
+  static async resendVerificationEmail(email: string): Promise<void> {
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+    } catch (error: any) {
+      throw new Error(error.message || 'Failed to resend verification email');
+    }
+  }
+
+  // Password reset
+  static async requestPasswordReset(email: string): Promise<void> {
+    try {
+      // Redirect to callback route which will handle code exchange and redirect to reset-password
+      const redirectUrl = typeof window !== 'undefined' 
+        ? `${window.location.origin}/auth/callback`
+        : `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/auth/callback`;
+
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: redirectUrl,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+    } catch (error: any) {
+      throw new Error(error.message || 'Failed to send password reset email');
+    }
+  }
+
+  // Update password
+  static async updatePassword(newPassword: string): Promise<void> {
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+    } catch (error: any) {
+      throw new Error(error.message || 'Failed to update password');
+    }
   }
 }
 

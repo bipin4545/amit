@@ -6,7 +6,8 @@ export interface SubscriptionPlan {
   credits: number;
   features: string[];
   limits: {
-    storiesPerMonth: number;
+    storiesPerDay?: number; // For free plan - daily limit
+    storiesPerMonth: number; // For paid plans - monthly limit
     aiEnhancements: number;
     premiumFeatures: boolean;
   };
@@ -17,10 +18,10 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     id: 'free',
     name: 'Free',
     price: 0,
-    credits: 50,
+    credits: 3,
     features: ['Basic story generation', 'Limited enhancements', 'Community support'],
     limits: {
-      storiesPerMonth: 3,
+      storiesPerMonth: -1, // No monthly limit, only credit-based limits
       aiEnhancements: 2,
       premiumFeatures: false
     }
@@ -30,9 +31,9 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     name: 'Plus',
     price: 4.99,
     credits: 200,
-    features: ['Unlimited story generation', 'AI story enhancement', 'Priority support', 'Custom characters'],
+    features: ['50 stories per month', 'AI story enhancement', 'Priority support', 'Custom characters'],
     limits: {
-      storiesPerMonth: -1, // unlimited
+      storiesPerMonth: 50, // 50 stories per month
       aiEnhancements: -1,
       premiumFeatures: true
     }
@@ -42,9 +43,9 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     name: 'Premium',
     price: 9.99,
     credits: 500,
-    features: ['Everything in Plus', 'Advanced AI features', 'Export stories', 'VIP support', 'Beta access'],
+    features: ['150 stories per month', 'Advanced AI features', 'Export stories', 'VIP support', 'Beta access'],
     limits: {
-      storiesPerMonth: -1,
+      storiesPerMonth: 150, // 150 stories per month
       aiEnhancements: -1,
       premiumFeatures: true
     }
@@ -53,7 +54,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
 
 // Credit costs
 export const CREDIT_COSTS = {
-  storyGeneration: 10,
+  storyGeneration: 2,
   storyEnhancement: 5,
   aiCoverGeneration: 3,
   premiumFeatures: 2
@@ -62,15 +63,15 @@ export const CREDIT_COSTS = {
 // Credit management utilities
 export class CreditManager {
   static getCredits(): number {
-    if (typeof window === 'undefined') return 50; // SSR fallback
+    if (typeof window === 'undefined') return 3; // SSR fallback - match free plan
 
     // Get current user
     const userStr = localStorage.getItem('auth_user');
-    if (!userStr) return 50; // No user logged in
+    if (!userStr) return 3; // No user logged in - match free plan
 
     const user = JSON.parse(userStr);
     const userCreditsKey = `user_credits_${user.id}`;
-    return parseInt(localStorage.getItem(userCreditsKey) || '50');
+    return parseInt(localStorage.getItem(userCreditsKey) || '3');
   }
 
   static setCredits(credits: number): void {
@@ -149,7 +150,12 @@ export class CreditManager {
       return false;
     }
 
-    // Check subscription limits
+    // For free users, only credit limits apply - no subscription limits
+    if (subscription.id === 'free') {
+      return true;
+    }
+
+    // Check subscription limits for paid plans
     switch (feature) {
       case 'storyGeneration':
         return subscription.limits.storiesPerMonth === -1 || subscription.limits.storiesPerMonth > 0;
@@ -172,7 +178,7 @@ export class CreditManager {
 
     if (!localStorage.getItem(userCreditsKey)) {
       // First time user - give them free credits
-      this.setCredits(50);
+      this.setCredits(3);
     }
   }
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,9 +28,11 @@ import { toast } from 'sonner';
 import { AuthManager, type User as UserType } from '@/lib/auth';
 import { CreditManager } from '@/lib/credit-system';
 import { PaymentManager } from '@/lib/payment';
+import { supabase } from '@/lib/supabase';
 
 const Account = () => {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [user, setUser] = useState<UserType | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
@@ -57,22 +59,129 @@ const Account = () => {
   // Subscription info
   const [subscription, setSubscription] = useState<any>(null);
   const [creditsRemaining, setCreditsRemaining] = useState(0);
+  const [usageStats, setUsageStats] = useState({
+    storiesThisMonth: 0,
+    monthlyLimit: 0,
+    storiesRemaining: 0
+  });
 
   useEffect(() => {
-    const currentUser = AuthManager.getCurrentUser();
-    setUser(currentUser);
+    const loadUserData = async () => {
+      // Check authentication first
+      const authenticated = await AuthManager.isAuthenticated();
+      if (!authenticated) {
+        setUser(null);
+        // Will show login message in render
+        return;
+      }
 
-    if (currentUser) {
-      setProfileForm({
-        name: currentUser.name,
-        email: currentUser.email
-      });
+      const currentUser = await AuthManager.getCurrentUser();
+      setUser(currentUser);
 
+      if (currentUser) {
+        setProfileForm({
+          name: currentUser.name || '',
+          email: currentUser.email || ''
+        });
+
+        // Get session for API calls
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          try {
+            // Fetch profile from database to get real subscription and credits
+            const response = await fetch('/api/users/profile', {
+              headers: {
+                'Authorization': `Bearer ${session.access_token}`,
+              },
+            });
+
+            if (response.ok) {
+              const data = await response.json();
+              const profile = data.profile;
+              
+              // Update subscription and credits from database
+              if (profile) {
+                const planName = profile.subscription_plan || 'free';
+                const planCredits = planName === 'free' ? 50 : 
+                                   planName === 'plus' ? 200 : 500;
+                const storyLimit = planName === 'free' ? 2 : // 2 per day
+                                  planName === 'plus' ? 50 : 150; // per month
+                
+                setSubscription({
+                  name: planName === 'free' ? 'Free' : planName === 'plus' ? 'Plus' : 'Premium',
+                  credits: planCredits,
+                  storyLimit: storyLimit,
+                  planId: planName
+                });
+                setCreditsRemaining(profile.credits || 0);
+                
+                // Fetch story count for this month
+                const monthStart = new Date();
+                monthStart.setDate(1);
+                monthStart.setHours(0, 0, 0, 0);
+                
+                const storiesResponse = await fetch('/api/users/dashboard', {
+                  headers: {
+                    'Authorization': `Bearer ${session.access_token}`,
+                  },
+                });
+                
+                if (storiesResponse.ok) {
+                  const storiesData = await storiesResponse.json();
+                  
+                  // For free plan, use today's count; for others, use monthly count
+                  let currentCount = 0;
+                  let monthlyLimit = storyLimit;
+                  let storiesRemaining = 0;
+                  
+                  if (planName === 'free') {
+                    // For free plan, show daily limit and today's count
+                    currentCount = storiesData.stats?.storiesToday || 0;
+                    monthlyLimit = 2; // Daily limit for free
+                    storiesRemaining = Math.max(0, monthlyLimit - currentCount);
+                  } else {
+                    // For Plus and Premium, show monthly count
+                    currentCount = storiesData.stats?.storiesThisMonth || 0;
+                    storiesRemaining = Math.max(0, storyLimit - currentCount);
+                  }
+                  
+                  setUsageStats({
+                    storiesThisMonth: currentCount,
+                    monthlyLimit: monthlyLimit,
+                    storiesRemaining: storiesRemaining
+                  });
+                }
+                
+                // Update profile form with database data
+                if (profile.full_name) {
+                  setProfileForm(prev => ({
+                    ...prev,
+                    name: profile.full_name
+                  }));
+                }
+              }
+            } else {
+              // Fallback to credit manager
+              const userSubscription = CreditManager.getSubscription();
+              const userCredits = CreditManager.getCredits();
+              setSubscription(userSubscription);
+              setCreditsRemaining(userCredits);
+            }
+          } catch (error) {
+            console.error('Error loading profile:', error);
+            // Fallback to credit manager
+            const userSubscription = CreditManager.getSubscription();
+            const userCredits = CreditManager.getCredits();
+            setSubscription(userSubscription);
+            setCreditsRemaining(userCredits);
+          }
+        } else {
+          // Fallback to credit manager
       const userSubscription = CreditManager.getSubscription();
       const userCredits = CreditManager.getCredits();
-
       setSubscription(userSubscription);
       setCreditsRemaining(userCredits);
+        }
     }
 
     // Check for tab parameter in URL
@@ -80,6 +189,28 @@ const Account = () => {
     if (tabParam && ['profile', 'security', 'subscription', 'danger'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
+    };
+
+    loadUserData();
+
+    // Listen for auth state changes (logout events)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session) {
+        setUser(null);
+        setSubscription(null);
+        setCreditsRemaining(0);
+        setUsageStats({
+          storiesThisMonth: 0,
+          monthlyLimit: 0,
+          storiesRemaining: 0
+        });
+      }
+    });
+
+    // Cleanup subscription on unmount
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [searchParams]);
 
   const handleProfileUpdate = async () => {
@@ -87,13 +218,43 @@ const Account = () => {
 
     setIsLoading(true);
     try {
-      // In a real app, this would update the user in the database
-      // For now, we'll just show a success message
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Get session token
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast.error('Please log in again');
+        return;
+      }
+
+      // Update profile in database
+      const response = await fetch('/api/users/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          full_name: profileForm.name,
+          // Email update would require Supabase auth update separately
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to update profile');
+      }
+
+      const data = await response.json();
+      
+      // Update local user state
+      setUser({
+        ...user,
+        name: profileForm.name
+      });
 
       toast.success('Profile updated successfully!');
-    } catch (error) {
-      toast.error('Failed to update profile');
+    } catch (error: any) {
+      console.error('Profile update error:', error);
+      toast.error(error.message || 'Failed to update profile');
     } finally {
       setIsLoading(false);
     }
@@ -144,7 +305,12 @@ const Account = () => {
         <div className="container mx-auto px-4 py-8">
           <div className="text-center">
             <h1 className="text-2xl font-bold mb-4">Please log in to manage your account</h1>
-            <Button>Sign In</Button>
+            <Button 
+              onClick={() => router.push('/auth/login?redirectTo=/account')}
+              className="bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white"
+            >
+              Sign In
+            </Button>
           </div>
         </div>
       </div>
@@ -389,12 +555,23 @@ const Account = () => {
                         <p className="text-sm text-gray-600 dark:text-gray-300">Credits Remaining</p>
                       </div>
                       <div className="text-center">
-                        <div className="text-2xl font-bold text-blue-600">{subscription?.credits - creditsRemaining}</div>
-                        <p className="text-sm text-gray-600 dark:text-gray-300">Credits Used</p>
+                        <div className="text-2xl font-bold text-blue-600">{usageStats.storiesThisMonth}</div>
+                        <p className="text-sm text-gray-600 dark:text-gray-300">
+                          {subscription?.planId === 'free' ? 'Stories Today' : 'Stories This Month'}
+                        </p>
                       </div>
                       <div className="text-center">
-                        <div className="text-2xl font-bold text-green-600">{subscription?.credits}</div>
-                        <p className="text-sm text-gray-600 dark:text-gray-300">Monthly Limit</p>
+                        <div className="text-2xl font-bold text-green-600">
+                          {subscription?.planId === 'free' ? `${usageStats.monthlyLimit}/day` : `${usageStats.monthlyLimit}/month`}
+                        </div>
+                        <p className="text-sm text-gray-600 dark:text-gray-300">
+                          {subscription?.planId === 'free' ? 'Daily Limit' : 'Monthly Limit'}
+                        </p>
+                        {usageStats.storiesRemaining >= 0 && (
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                            {usageStats.storiesRemaining} remaining
+                          </p>
+                        )}
                       </div>
                     </div>
                   </CardContent>
@@ -419,7 +596,7 @@ const Account = () => {
                             <span className="font-semibold">Plus Plan</span>
                           </div>
                           <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                            200 credits/month • $4.99/month
+                            50 stories/month • $4.99/month
                           </p>
                           <Button
                             size="sm"
@@ -450,7 +627,7 @@ const Account = () => {
                             <span className="font-semibold">Premium Plan</span>
                           </div>
                           <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                            500 credits/month • $9.99/month
+                            150 stories/month • $9.99/month
                           </p>
                           <Button
                             size="sm"

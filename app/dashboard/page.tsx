@@ -24,11 +24,12 @@ import {
   Loader
 } from 'lucide-react';
 import { AuthManager } from '@/lib/auth';
-import { CreditManager } from '@/lib/credit-system';
+import { CreditManager, SUBSCRIPTION_PLANS } from '@/lib/credit-system';
+import { supabase } from '@/lib/supabase';
 
 const Dashboard = () => {
   const router = useRouter();
-  const [user, setUser] = useState<any>(typeof window !== 'undefined' ? AuthManager.getCurrentUser() : null); // Handle SSR
+  const [user, setUser] = useState<any>(null); // Will be loaded from Supabase
   const [isLoading, setIsLoading] = useState(true); // Add loading state
   const [stats, setStats] = useState({
     totalStories: 0,
@@ -48,69 +49,117 @@ const Dashboard = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
-  // Function to load user stats with real-time updates
+  // Function to load user stats with real-time updates from database
   const loadUserStats = async () => {
-    const currentUser = AuthManager.getCurrentUser();
+    const currentUser = await AuthManager.getCurrentUser();
     if (!currentUser) {
       setIsLoading(false);
+      router.push('/auth/login?redirectTo=/dashboard');
       return;
     }
 
     setUser(currentUser); // Update user state if needed
 
-    // Load user statistics
-    const creditsRemaining = CreditManager.getCredits();
-    const subscription = CreditManager.getSubscription();
-
-    // Mock data - in real app this would come from API
-    setStats({
-      totalStories: 12,
-      creditsUsed: Math.max(0, (subscription?.credits || 50) - creditsRemaining),
-      creditsRemaining: creditsRemaining,
-      subscriptionPlan: subscription?.name || 'Free',
-      storiesThisMonth: 3,
-      avgRating: 4.7,
-      totalViews: 1247,
-      daysActive: 28,
-      followers: 247, // Mock follower count
-      following: 89,  // Mock following count
-      totalLikes: 523 // Mock total likes
-    });
-
-    // Mock recent stories
-    setRecentStories([
-      {
-        id: 1,
-        title: "The CEO's Secret Desire",
-        createdAt: "2024-01-20",
-        views: 245,
-        rating: 4.8,
-        status: "published",
-        likes: 67
-      },
-      {
-        id: 2,
-        title: "Midnight Rendezvous",
-        createdAt: "2024-01-18",
-        views: 189,
-        rating: 4.6,
-        status: "published",
-        likes: 45
-      },
-      {
-        id: 3,
-        title: "Forbidden Office Romance",
-        createdAt: "2024-01-15",
-        views: 312,
-        rating: 4.9,
-        status: "draft",
-        likes: 23
+    try {
+      // Get session token for API call
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        router.push('/auth/login?redirectTo=/dashboard');
+        return;
       }
-    ]);
 
-    // Update last updated timestamp
-    setLastUpdated(new Date());
-    setIsLoading(false); // Set loading to false after data is loaded
+      // Fetch real data from API with timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      
+      try {
+        const response = await fetch('/api/users/dashboard', {
+          headers: {
+            'Authorization': `Bearer ${session.access_token}`,
+            'Content-Type': 'application/json',
+          },
+          signal: controller.signal,
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+          throw new Error(errorData.error || `Failed to fetch dashboard data: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        // Update stats with real data from database - use API data first
+        const creditsRemaining = data.stats.creditsRemaining || data.profile.credits || CreditManager.getCredits();
+        const subscriptionPlan = data.stats.subscriptionPlan || data.profile.subscriptionPlan || 'Free';
+
+        // Get subscription data based on plan name
+        const subscription = SUBSCRIPTION_PLANS.find(p => p.name === subscriptionPlan) || CreditManager.getSubscription();
+        const creditsUsed = Math.max(0, (subscription?.credits || 50) - creditsRemaining);
+
+        setStats({
+          totalStories: data.stats.totalStories || 0,
+          creditsUsed: creditsUsed,
+          creditsRemaining: data.stats.creditsRemaining || creditsRemaining,
+          subscriptionPlan: data.stats.subscriptionPlan || subscription?.name || 'Free',
+          storiesThisMonth: data.stats.storiesThisMonth || 0,
+          avgRating: data.stats.avgRating || 0,
+          totalViews: data.stats.totalViews || 0,
+          daysActive: data.stats.daysActive || 0,
+          followers: data.stats.followers || 0,
+          following: data.stats.following || 0,
+          totalLikes: data.stats.totalLikes || 0
+        });
+
+        // Update recent stories with real data
+        setRecentStories(data.recentStories || []);
+
+        // Update user name if available from profile
+        if (data.profile?.name && data.profile.name !== currentUser.name) {
+          setUser({
+            ...currentUser,
+            name: data.profile.name
+          });
+        }
+
+        // Update last updated timestamp
+        setLastUpdated(new Date());
+        setIsLoading(false);
+      } catch (fetchError: any) {
+        clearTimeout(timeoutId);
+        
+        if (fetchError.name === 'AbortError') {
+          console.error('Dashboard API request timed out');
+        } else {
+          console.error('Error loading dashboard stats:', fetchError);
+        }
+      
+        // Fallback to credit manager data if API fails
+        const creditsRemaining = CreditManager.getCredits();
+        const subscription = CreditManager.getSubscription();
+        
+        setStats({
+          totalStories: 0,
+          creditsUsed: Math.max(0, (subscription?.credits || 50) - creditsRemaining),
+          creditsRemaining: creditsRemaining,
+          subscriptionPlan: subscription?.name || 'Free',
+          storiesThisMonth: 0,
+          avgRating: 0,
+          totalViews: 0,
+          daysActive: 0,
+          followers: 0,
+          following: 0,
+          totalLikes: 0
+        });
+        
+        setRecentStories([]);
+        setIsLoading(false);
+      }
+    } catch (error: any) {
+      console.error('Error in loadUserStats:', error);
+      setIsLoading(false);
+    }
   };
 
   // Real-time refresh function
@@ -126,22 +175,50 @@ const Dashboard = () => {
       return;
     }
 
-    // Check authentication first
-    if (!AuthManager.isAuthenticated()) {
-      router.push('/auth?mode=signin');
-      return;
-    }
+    // Check authentication first (async)
+    const checkAuth = async () => {
+      const authenticated = await AuthManager.isAuthenticated();
+      if (!authenticated) {
+        setIsLoading(false);
+        router.push('/auth/login?redirectTo=/dashboard');
+        return;
+      }
 
-    loadUserStats();
+      // Get current user from Supabase
+      const currentUser = await AuthManager.getCurrentUser();
+      if (currentUser) {
+        setUser(currentUser);
+        loadUserStats();
+      } else {
+        setIsLoading(false);
+        router.push('/auth/login?redirectTo=/dashboard');
+      }
+    };
 
-    // Set up real-time updates every 30 seconds
+    checkAuth();
+
+    // Listen for auth state changes (logout events)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session) {
+        setUser(null);
+        setIsLoading(false);
+        router.push('/auth/login?redirectTo=/dashboard');
+      }
+    });
+
+    // Set up real-time updates every 5 minutes (reduced frequency to prevent timeout issues)
     const interval = setInterval(() => {
-      loadUserStats();
-    }, 30000); // 30 seconds
+      if (user) {
+        loadUserStats();
+      }
+    }, 300000); // 5 minutes instead of 30 seconds
 
-    // Cleanup interval on unmount
-    return () => clearInterval(interval);
-  }, [router]);
+    // Cleanup interval and subscription on unmount
+    return () => {
+      clearInterval(interval);
+      subscription.unsubscribe();
+    };
+  }, [router, user]);
 
   // Show loading while checking authentication and loading data
   if (isLoading) {
@@ -156,14 +233,14 @@ const Dashboard = () => {
   }
 
   // If not authenticated after loading, show login message
-  if (!user || !AuthManager.isAuthenticated()) {
+  if (!user) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-slate-900 dark:to-slate-800">
         <Header />
         <div className="container mx-auto px-4 py-8">
           <div className="text-center">
             <h1 className="text-2xl font-bold mb-4">Please log in to view your dashboard</h1>
-            <Button onClick={() => router.push('/auth?mode=signin')}>Sign In</Button>
+            <Button onClick={() => router.push('/auth/login?redirectTo=/dashboard')}>Sign In</Button>
           </div>
         </div>
       </div>
@@ -255,7 +332,7 @@ const Dashboard = () => {
               <CardContent>
                 <div className="text-2xl font-bold">{stats.creditsRemaining}</div>
                 <Progress
-                  value={((stats.creditsRemaining / (CreditManager.getSubscription()?.credits || 50)) * 100)}
+                  value={((stats.creditsRemaining / (SUBSCRIPTION_PLANS.find(p => p.name === stats.subscriptionPlan)?.credits || 50)) * 100)}
                   className="mt-2"
                 />
               </CardContent>
@@ -409,9 +486,9 @@ const Dashboard = () => {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-medium">Credits Used This Month</span>
-                      <span className="text-sm text-gray-500">{stats.creditsUsed}/{(CreditManager.getSubscription()?.credits || 50)}</span>
+                      <span className="text-sm text-gray-500">{stats.creditsUsed}/{(SUBSCRIPTION_PLANS.find(p => p.name === stats.subscriptionPlan)?.credits || 50)}</span>
                     </div>
-                    <Progress value={((stats.creditsUsed / (CreditManager.getSubscription()?.credits || 50)) * 100)} className="h-2" />
+                    <Progress value={((stats.creditsUsed / (SUBSCRIPTION_PLANS.find(p => p.name === stats.subscriptionPlan)?.credits || 50)) * 100)} className="h-2" />
                   </div>
 
                   {/* Achievements */}

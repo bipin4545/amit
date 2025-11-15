@@ -19,7 +19,32 @@ const PaymentSuccess = () => {
   useEffect(() => {
     const handlePaymentSuccess = async () => {
       const sessionId = searchParams.get('session_id');
+      const demo = searchParams.get('demo');
+      const planParam = searchParams.get('plan');
+      const amountParam = searchParams.get('amount');
+      const userParam = searchParams.get('user');
 
+      // Handle demo payment
+      if (demo === 'true' && planParam && amountParam) {
+        console.log('Processing demo payment for plan:', planParam);
+
+        // Extract plan details
+        const planId = planParam;
+        const planPricing = PaymentManager.getPlanPricing(planId);
+
+        setPlanDetails({
+          name: planId === 'plus' ? 'SmutFinder Plus' : 'SmutFinder Premium',
+          ...planPricing
+        });
+
+        // Update user's subscription for demo
+        CreditManager.setSubscription(planId);
+
+        setStatus('success');
+        return;
+      }
+
+      // Handle regular payment session
       if (!sessionId) {
         setStatus('error');
         return;

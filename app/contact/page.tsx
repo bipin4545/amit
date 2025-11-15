@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,23 @@ import { toast } from 'sonner';
 import Footer from '@/components/Footer';
 
 const Contact = () => {
+  const [content, setContent] = useState({
+    heroTitle: "Contact Us",
+    heroSubtitle: "We'd love to hear from you!",
+    heroDescription: "Have questions, feedback, or need support? Reach out to our team and we'll get back to you as soon as possible.",
+    formTitle: "Send us a message",
+    contactInfoTitle: "Get in touch",
+    email: "support@storygen.com",
+    phone: "+1 (555) 123-4567",
+    address: "123 Story Street\nCreative City, CC 12345\nUnited States",
+    businessHoursTitle: "Business Hours",
+    businessHours: [
+      "Monday - Friday: 9:00 AM - 6:00 PM EST",
+      "Saturday: 10:00 AM - 4:00 PM EST",
+      "Sunday: Closed"
+    ]
+  });
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -19,11 +36,65 @@ const Contact = () => {
     message: ''
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    const fetchContent = async () => {
+      try {
+        const response = await fetch(`/api/admin/content?t=${Date.now()}`, {
+          cache: 'no-store'
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.content?.contact) {
+            setContent(prev => ({
+              ...prev,
+              ...data.content.contact,
+              businessHours: data.content.contact.businessHours || prev.businessHours
+            }));
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching contact content:', error);
+      }
+    };
+    fetchContent();
+    
+    const handleContentUpdate = () => fetchContent();
+    window.addEventListener('contentUpdated', handleContentUpdate);
+    return () => window.removeEventListener('contentUpdated', handleContentUpdate);
+  }, []);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Handle form submission
-    toast.success('Message sent successfully! We\'ll get back to you soon.');
-    setFormData({ name: '', email: '', purpose: '', message: '' });
+    
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to send message');
+      }
+
+      toast.success('Message sent successfully! We\'ll get back to you soon.');
+      setFormData({ name: '', email: '', purpose: '', message: '' });
+    } catch (error: any) {
+      console.error('Error sending message:', error);
+      toast.error(error.message || 'Failed to send message. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -47,19 +118,19 @@ const Contact = () => {
       <div className="container mx-auto px-4 py-16">
         <div className="max-w-[1300px] mx-auto">
           <div className="text-center mb-16">
-            <h1 className="text-4xl md:text-6xl font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent mb-6">Contact Us</h1>
+            <h1 className="text-4xl md:text-6xl font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent mb-6">{content.heroTitle}</h1>
             <p className="text-xl text-gray-600 dark:text-slate-300 mb-8">
-              We'd love to hear from you!
+              {content.heroSubtitle}
             </p>
             <p className="text-lg text-gray-700 dark:text-slate-300 leading-relaxed max-w-3xl mx-auto">
-              Have questions, feedback, or need support? Reach out to our team and we'll get back to you as soon as possible.
+              {content.heroDescription}
             </p>
           </div>
 
           <div className="grid md:grid-cols-2 gap-12 mb-16">
             {/* Contact Form */}
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 shadow-lg">
-              <h2 className="text-2xl font-semibold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">Send us a message</h2>
+              <h2 className="text-2xl font-semibold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">{content.formTitle}</h2>
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div>
                   <Label htmlFor="name">Name</Label>
@@ -117,22 +188,26 @@ const Contact = () => {
                   />
                 </div>
                 
-                <Button type="submit" className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 transition-all duration-300">
+                <Button 
+                  type="submit" 
+                  className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 transition-all duration-300"
+                  disabled={isSubmitting}
+                >
                   <Send className="mr-2 h-4 w-4" />
-                  Send Message
+                  {isSubmitting ? 'Sending...' : 'Send Message'}
                 </Button>
               </form>
             </div>
 
             {/* Contact Information */}
             <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-slate-800 dark:to-slate-700 rounded-2xl p-8">
-              <h2 className="text-2xl font-semibold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">Get in touch</h2>
+              <h2 className="text-2xl font-semibold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">{content.contactInfoTitle}</h2>
               <div className="space-y-6">
                 <div className="flex items-start gap-4">
                   <Mail className="h-6 w-6 text-purple-600 mt-1" />
                   <div>
                     <h3 className="font-semibold mb-1">Email</h3>
-                    <p className="text-muted-foreground">support@storygen.com</p>
+                    <p className="text-muted-foreground">{content.email}</p>
                   </div>
                 </div>
                 
@@ -140,7 +215,7 @@ const Contact = () => {
                   <Phone className="h-6 w-6 text-purple-600 mt-1" />
                   <div>
                     <h3 className="font-semibold mb-1">Phone</h3>
-                    <p className="text-muted-foreground">+1 (555) 123-4567</p>
+                    <p className="text-muted-foreground">{content.phone}</p>
                   </div>
                 </div>
                 
@@ -149,20 +224,23 @@ const Contact = () => {
                   <div>
                     <h3 className="font-semibold mb-1">Address</h3>
                     <p className="text-muted-foreground">
-                      123 Story Street<br />
-                      Creative City, CC 12345<br />
-                      United States
+                      {content.address.split('\n').map((line, i) => (
+                        <React.Fragment key={i}>
+                          {line}
+                          {i < content.address.split('\n').length - 1 && <br />}
+                        </React.Fragment>
+                      ))}
                     </p>
                   </div>
                 </div>
               </div>
 
               <div className="mt-8 p-6 bg-white dark:bg-slate-800 rounded-lg shadow-lg">
-                <h3 className="font-semibold mb-2 text-gray-900 dark:text-white">Business Hours</h3>
+                <h3 className="font-semibold mb-2 text-gray-900 dark:text-white">{content.businessHoursTitle}</h3>
                 <div className="text-sm text-gray-600 dark:text-slate-300 space-y-1">
-                  <p>Monday - Friday: 9:00 AM - 6:00 PM EST</p>
-                  <p>Saturday: 10:00 AM - 4:00 PM EST</p>
-                  <p>Sunday: Closed</p>
+                  {content.businessHours.map((hour, index) => (
+                    <p key={index}>{hour}</p>
+                  ))}
                 </div>
               </div>
             </div>

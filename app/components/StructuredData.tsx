@@ -1,4 +1,12 @@
+'use client';
+
+import React, { useEffect } from 'react';
+
 export default function StructuredData() {
+  useEffect(() => {
+    // Only run on client side
+    if (typeof window === 'undefined') return;
+
   const structuredData = {
     "@context": "https://schema.org",
     "@graph": [
@@ -44,10 +52,28 @@ export default function StructuredData() {
     ]
   };
 
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-    />
-  );
+    // Remove existing script if any
+    const existingScript = document.getElementById('structured-data-script');
+    if (existingScript) {
+      existingScript.remove();
+    }
+
+    // Create and append script tag
+    const script = document.createElement('script');
+    script.id = 'structured-data-script';
+    script.type = 'application/ld+json';
+    script.text = JSON.stringify(structuredData);
+    document.head.appendChild(script);
+
+    // Cleanup function
+    return () => {
+      const scriptToRemove = document.getElementById('structured-data-script');
+      if (scriptToRemove) {
+        scriptToRemove.remove();
+      }
+    };
+  }, []);
+
+  // Return null since we're injecting script via useEffect
+  return null;
 }

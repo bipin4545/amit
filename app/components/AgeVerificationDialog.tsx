@@ -10,20 +10,26 @@ const AgeVerificationDialog = () => {
 
   useEffect(() => {
     // Check if user has already verified age
-    const hasVerified = localStorage.getItem('ageVerified');
-    if (!hasVerified) {
-      setIsOpen(true);
+    if (typeof window !== 'undefined') {
+      const hasVerified = localStorage.getItem('ageVerified');
+      if (!hasVerified) {
+        setIsOpen(true);
+      }
     }
   }, []);
 
   const handleVerify = () => {
-    localStorage.setItem('ageVerified', 'true');
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('ageVerified', 'true');
+    }
     setIsOpen(false);
   };
 
   const handleExit = () => {
     // Redirect to a safe page or close window
-    window.location.href = 'https://www.google.com';
+    if (typeof window !== 'undefined') {
+      window.location.href = 'https://www.google.com';
+    }
   };
 
   return (

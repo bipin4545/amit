@@ -1,15 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CommentSection from '@/components/CommentSection';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, User, ArrowLeft, Clock, Share2, Facebook, Twitter, Linkedin, Copy } from 'lucide-react';
+import { Calendar, User, ArrowLeft, Clock, Share2, Facebook, Twitter, Linkedin, Copy, Loader2, Eye } from 'lucide-react';
 import { toast } from 'sonner';
-import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -17,93 +16,130 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+interface BlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  content: string;
+  excerpt: string;
+  author: string;
+  publishDate: string;
+  category: string;
+  coverImage?: string;
+  featureImage?: string;
+  readTime: string;
+  views?: number;
+}
+
 const BlogPost = () => {
   const params = useParams();
-  const id = params.id;
+  const slug = params.slug as string;
   const router = useRouter();
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [blogPost, setBlogPost] = useState<BlogPost | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Mock blog post data - in a real app, this would be fetched based on the ID
-  const blogPost = {
-    id: parseInt(Array.isArray(id) ? id[0] : id || '1'),
-    title: "The Art of Writing Compelling Romance Characters",
-    content: `# Creating Characters That Readers Fall In Love With
+  useEffect(() => {
+    if (slug) {
+      loadBlogPost();
+      // Increment views when post is loaded
+      incrementViews();
+    }
+  }, [slug]);
 
-Romance readers are drawn to stories through the characters they meet on the page. Whether it's the brooding hero with a mysterious past or the strong-willed heroine who challenges everything he believes, compelling characters are the heart of every great romance novel.
+  const incrementViews = async () => {
+    if (!slug) return;
+    try {
+      const response = await fetch(`/api/blog/${slug}/view`, {
+        method: 'POST'
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.views !== undefined) {
+          setBlogPost((prev) => prev ? { ...prev, views: data.views } : null);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to increment views:', error);
+    }
+  };
 
-## Understanding Character Motivation
+  const incrementViewsForPost = async (postId: string, postSlug: string) => {
+    try {
+      const response = await fetch(`/api/blog/${postSlug}/view`, {
+        method: 'POST'
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.views !== undefined) {
+          setBlogPost((prev) => prev ? { ...prev, views: data.views } : null);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to increment views:', error);
+    }
+  };
 
-Every character needs a driving force - something that gets them out of bed in the morning and keeps them awake at night. This motivation should be:
+  const loadBlogPost = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      // Fetch all posts and find the one with matching slug
+      const response = await fetch('/api/admin/blog?status=published');
+      
+      if (!response.ok) {
+        throw new Error('Failed to load blog post');
+      }
+      
+      const data = await response.json();
+      const posts = data.posts || [];
+      
+      // Find post by slug
+      const post = posts.find((p: any) => p.slug === slug);
+      
+      if (!post) {
+        throw new Error('Blog post not found');
+      }
 
-- **Personal and emotional** - Connect to their deepest fears or desires
-- **Clear and understandable** - Readers should immediately grasp what drives them
-- **Challenging to achieve** - Create obstacles that force growth
+      // Calculate read time
+      const wordsPerMinute = 200;
+      const wordCount = (post.content || '').split(/\s+/).length;
+      const minutes = Math.ceil(wordCount / wordsPerMinute);
+      const readTime = `${minutes} min read`;
 
-## The Art of Character Flaws
-
-Perfect characters are boring characters. Your protagonists need flaws that:
-
-### Make them relatable
-Real people have insecurities, make mistakes, and have blind spots. Your characters should too.
-
-### Create conflict
-Internal struggles are just as important as external ones. A character who's afraid of commitment meeting someone who makes them want to stay is instant tension.
-
-### Allow for growth
-The best character arcs show transformation. Your hero who starts closed-off should learn to trust by the end.
-
-## Building Chemistry
-
-The spark between romantic leads doesn't happen by accident. It's crafted through:
-
-- **Opposing goals** - They want different things but need each other to succeed
-- **Verbal sparring** - Witty banter reveals intelligence and creates sexual tension
-- **Shared vulnerabilities** - Moments of openness create intimacy
-
-## Character Backstory
-
-Not every detail of your character's past needs to appear on the page, but you should know:
-
-- What shaped their worldview
-- Their biggest regret
-- What they're most proud of
-- Their secret fear
-
-This knowledge informs how they react to every situation in your story.
-
-## Dialogue That Reveals Character
-
-Every line of dialogue should serve multiple purposes:
-
-- Advance the plot
-- Reveal character
-- Create or resolve tension
-- Sound natural to that specific character
-
-Remember: people don't always say what they mean, especially when their heart is on the line.
-
-## The Supporting Cast
-
-Don't neglect your secondary characters. They should:
-
-- Have their own goals and motivations
-- Challenge or support your protagonists in meaningful ways
-- Feel like real people, not plot devices
-
-## Conclusion
-
-Creating compelling romance characters is about understanding human nature - our desires, fears, and the lengths we'll go to for love. When you create characters that feel real, flawed, and worth rooting for, readers will follow them anywhere.
-
-The best romance characters stay with readers long after the last page is turned. They're the ones we think about during quiet moments, the ones we wish we could meet in real life, and the ones who make us believe in love again.
-    `,
-    author: "Sarah Johnson",
-    date: "2024-01-25",
-    category: "Writing Tips",
-    readTime: "5 min read",
-    image: "https://images.unsplash.com/photo-1455390582262-044cdead277a?w=800&h=400&fit=crop"
+      const blogPostData = {
+        id: post.id,
+        slug: post.slug,
+        title: post.title,
+        content: post.content || '',
+        excerpt: post.excerpt || '',
+        author: post.author || 'Admin',
+        publishDate: post.publishDate || post.publishedAt || new Date().toISOString(),
+        category: post.category || 'Uncategorized',
+        coverImage: post.coverImage || post.cover_image,
+        featureImage: post.featureImage || post.feature_image,
+        readTime,
+        views: post.views || 0
+      };
+      
+      setBlogPost(blogPostData);
+      
+      // Increment views after setting post data
+      incrementViewsForPost(post.id, slug);
+    } catch (err: any) {
+      console.error('Error loading blog post:', err);
+      setError(err.message || 'Failed to load blog post');
+      toast.error('Failed to load blog post');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSocialShare = (platform: string) => {
+    if (!blogPost) return;
+    
     const url = window.location.href;
     const text = `Check out this blog post: ${blogPost.title}`;
     
@@ -148,6 +184,36 @@ The best romance characters stay with readers long after the last page is turned
     }
   };
 
+  if (loading) {
+    return (
+      <>
+        <Header />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <div className="text-center">
+            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-purple-600" />
+            <p className="text-muted-foreground">Loading blog post...</p>
+          </div>
+        </div>
+        <Footer />
+      </>
+    );
+  }
+
+  if (error || !blogPost) {
+    return (
+      <>
+        <Header />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <div className="text-center">
+            <p className="text-red-600 mb-4">{error || 'Blog post not found'}</p>
+            <Button onClick={() => router.push('/blog')}>Back to Blog</Button>
+          </div>
+        </div>
+        <Footer />
+      </>
+    );
+  }
+
   return (
     <React.Fragment>
       <div className="min-h-screen bg-background">
@@ -158,7 +224,7 @@ The best romance characters stay with readers long after the last page is turned
             <div className="mb-8">
               <Button
                 variant="ghost"
-                onClick={() => router.back()}
+                onClick={() => router.push('/blog')}
                 className="mb-4 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
               >
                 <ArrowLeft className="mr-2 h-4 w-4" />
@@ -179,7 +245,9 @@ The best romance characters stay with readers long after the last page is turned
                         {blogPost.category}
                       </Badge>
                       <span className="text-sm text-muted-foreground">{blogPost.readTime}</span>
-                      <span className="text-sm text-muted-foreground">{new Date(blogPost.date).toLocaleDateString()}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {new Date(blogPost.publishDate).toLocaleDateString()}
+                      </span>
                     </div>
                     
                     <Button 
@@ -204,23 +272,33 @@ The best romance characters stay with readers long after the last page is turned
                     </div>
                     <div className="flex items-center gap-2">
                       <Calendar className="h-4 w-4" />
-                      {new Date(blogPost.date).toLocaleDateString()}
+                      {new Date(blogPost.publishDate).toLocaleDateString()}
                     </div>
                     <div className="flex items-center gap-2">
                       <Clock className="h-4 w-4" />
                       {blogPost.readTime}
                     </div>
+                    <div className="flex items-center gap-2">
+                      <Eye className="h-4 w-4" />
+                      {blogPost.views || 0} views
+                    </div>
                   </div>
                 </div>
 
                 {/* Featured Image */}
-                <div className="mb-8">
-                  <img
-                    src={blogPost.image}
-                    alt={blogPost.title}
-                    className="w-full h-64 md:h-80 object-cover rounded-lg shadow-md"
-                  />
-                </div>
+                {(blogPost.coverImage || blogPost.featureImage) && (
+                  <div className="mb-8">
+                    <img
+                      src={blogPost.coverImage || blogPost.featureImage}
+                      alt={blogPost.title}
+                      className="w-full h-64 md:h-80 object-cover rounded-lg shadow-md"
+                      onError={(e) => {
+                        // Hide image if it fails to load
+                        (e.target as HTMLImageElement).style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
 
                 {/* Article Content */}
                 <div className="whitespace-pre-wrap text-gray-800 leading-relaxed font-serif text-lg">

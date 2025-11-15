@@ -62,7 +62,7 @@ const VerifyEmail = () => {
   const handleResendVerification = async () => {
     // In a real app, we'd need the user's email
     // For demo, redirect to login
-    router.push('/auth?mode=signin');
+    router.push('/auth/login');
   };
 
   if (status === 'loading') {
@@ -199,7 +199,7 @@ const VerifyEmail = () => {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => router.push('/auth?mode=signin')}
+                onClick={() => router.push('/auth/login')}
                 className="w-full"
               >
                 Back to Sign In
@@ -223,7 +223,7 @@ const VerifyEmail = () => {
           </p>
           <div className="space-y-3">
             <Button
-              onClick={() => router.push('/auth?mode=signin')}
+              onClick={() => router.push('/auth/login')}
               className="w-full"
             >
               Back to Sign In

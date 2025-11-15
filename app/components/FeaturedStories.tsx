@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Eye, Heart, Clock } from 'lucide-react';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
@@ -8,6 +8,33 @@ import { useRouter } from 'next/navigation';
 
 const FeaturedStories = () => {
   const router = useRouter();
+  const [sectionContent, setSectionContent] = useState({
+    title: "Featured Stories",
+    subtitle: "Discover the most popular and highly-rated stories from our community"
+  });
+
+  useEffect(() => {
+    const fetchContent = async () => {
+      try {
+        const response = await fetch(`/api/admin/content?t=${Date.now()}`, {
+          cache: 'no-store'
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.content?.featuredStories) {
+            setSectionContent(data.content.featuredStories);
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching featured stories content:', error);
+      }
+    };
+    fetchContent();
+    
+    const handleContentUpdate = () => fetchContent();
+    window.addEventListener('contentUpdated', handleContentUpdate);
+    return () => window.removeEventListener('contentUpdated', handleContentUpdate);
+  }, []);
   
   const featuredStories = [
     {
@@ -89,14 +116,14 @@ const FeaturedStories = () => {
   }
 
   return (
-    <section id="featured-stories" className="py-20 bg-gradient-to-br from-slate-50 to-gray-100">
+    <section id="featured-stories" className="py-20 bg-gradient-to-br from-slate-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 transition-colors duration-200">
       <div className="container mx-auto px-4">
         <div className="text-center mb-16">
           <h2 className="text-4xl md:text-5xl font-bold mb-6 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-            Featured Stories
+            {sectionContent.title}
           </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            Discover the most popular and highly-rated stories from our community
+          <p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
+            {sectionContent.subtitle}
           </p>
         </div>
         
@@ -113,7 +140,7 @@ const FeaturedStories = () => {
                 <CarouselItem key={chunkIndex}>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     {chunk.map((story) => (
-                      <div key={story.id} className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-105">
+                      <div key={story.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-105">
                         <div className="aspect-video overflow-hidden">
                           <img 
                             src={story.image} 
@@ -123,18 +150,18 @@ const FeaturedStories = () => {
                         </div>
                         
                         <div className="p-4">
-                          <h3 className="text-sm font-bold mb-2 text-gray-800 line-clamp-2">{story.title}</h3>
-                          <p className="text-xs text-gray-600 mb-2 line-clamp-2">{story.excerpt}</p>
+                          <h3 className="text-sm font-bold mb-2 text-gray-800 dark:text-gray-100 line-clamp-2">{story.title}</h3>
+                          <p className="text-xs text-gray-600 dark:text-gray-300 mb-2 line-clamp-2">{story.excerpt}</p>
                           
                           <div className="flex flex-wrap gap-1 mb-2">
                             {story.tags.slice(0, 2).map((tag) => (
-                              <span key={tag} className="px-2 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-medium">
+                              <span key={tag} className="px-2 py-1 bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 rounded-full text-xs font-medium">
                                 {tag}
                               </span>
                             ))}
                           </div>
                           
-                          <div className="flex items-center justify-between text-xs text-gray-500 mb-3">
+                          <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-3">
                             <div className="flex items-center gap-2">
                               <div className="flex items-center gap-1">
                                 <Eye className="h-3 w-3" />

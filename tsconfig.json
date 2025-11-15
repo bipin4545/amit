@@ -24,11 +24,12 @@
     ],
     "baseUrl": ".",
     "paths": {
+      "@/lib/*": [
+        "./app/lib/*",
+        "./lib/*"
+      ],
       "@/*": [
         "./app/*"
-      ],
-      "@/lib/*": [
-        "./lib/*"
       ]
     }
   },
@@ -43,6 +44,7 @@
     "node_modules",
     "backup",
     "app/lib/models/**/*.ts",
-    "app/lib/models/**/*.js"
+    "app/lib/models/**/*.js",
+    "app/api/debug-user-sync/**/*"
   ]
 }

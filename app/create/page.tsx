@@ -10,7 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Plus, ChevronLeft, ChevronRight, Loader2, Wand2, Edit, RefreshCcw, Send, Sparkles, X, User, Download, Lock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { generateSEOSlug } from '@/lib/slug-utils';
+import { generateSEOSlug } from '../../lib/slug-utils';
 import { supabase } from '@/lib/supabase';
 import type { Database } from '@/lib/database.types';
 import { extractTitle } from '@/lib/story-formatter';
@@ -622,8 +622,8 @@ const Create = () => {
         excerpt: (editedStory || generatedStory).substring(0, 200) + '...'
       };
 
-      const { data: updatedStory, error: updateError } = await (supabase
-        .from('stories')
+      const { data: updatedStory, error: updateError } = await ((supabase
+        .from('stories') as any)
         .update(updateData)
         .eq('id', currentStoryId)
         .select() as any);

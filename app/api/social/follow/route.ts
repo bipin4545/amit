@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       .insert({
         follower_id: user.id,
         following_id: targetUserId
-      });
+      } as any);
 
     if (insertError) {
       console.error('Follow insert error:', insertError);

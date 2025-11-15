@@ -63,9 +63,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       profile: {
-        ...profile,
+        ...(profile as any),
         stats: {
-          ...profile.stats,
           total_stories: totalStories || 0,
           published_stories: publishedStories || 0,
           followers: followers || 0,
@@ -151,8 +150,8 @@ export async function PUT(request: NextRequest) {
     if (default_spiciness !== undefined) updateData.default_spiciness = default_spiciness;
     if (default_pace !== undefined) updateData.default_pace = default_pace;
 
-    const { data: profile, error: updateError } = await supabase
-      .from('user_profiles')
+    const { data: profile, error: updateError } = await (supabase
+      .from('user_profiles') as any)
       .update(updateData)
       .eq('id', user.id)
       .select()

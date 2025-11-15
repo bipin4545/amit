@@ -425,9 +425,8 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Update the story
-    // @ts-expect-error - Supabase type issue
-    const { data: updatedStory, error: updateError } = await supabase
-      .from('stories')
+    const { data: updatedStory, error: updateError } = await (supabase
+      .from('stories') as any)
       .update(updateData)
       .eq('id', storyId)
       .select()

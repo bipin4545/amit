@@ -73,8 +73,8 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     }
 
     // Update transaction status
-    await supabase
-      .from('transactions')
+    await (supabase
+      .from('transactions') as any)
       .update({
         status: 'completed',
         processed_at: new Date().toISOString(),
@@ -82,11 +82,11 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
           stripe_payment_intent: session.payment_intent,
           stripe_customer: session.customer
         }
-      })
+      } as any)
       .eq('id', transactionId);
 
     // Add credits to user
-    await supabase.rpc('add_user_credits', {
+    await (supabase.rpc as any)('add_user_credits', {
       p_user_id: userId,
       p_credits: credits,
       p_description: `Purchase completed - ${credits} credits`
@@ -115,7 +115,7 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session) {
       .from('transactions')
       .update({
         status: 'cancelled'
-      })
+      } as any)
       .eq('id', transactionId);
 
     console.log(`❌ Checkout expired for transaction ${transactionId}`);
@@ -146,8 +146,8 @@ async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
         metadata: {
           failure_reason: paymentIntent.last_payment_error?.message || 'Payment failed'
         }
-      })
-      .eq('id', transaction.id);
+      } as any)
+      .eq('id', (transaction as any).id);
 
     console.log(`❌ Payment failed for transaction ${transaction.id}`);
 

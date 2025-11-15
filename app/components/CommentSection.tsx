@@ -16,7 +16,7 @@ interface Comment {
   replies?: Comment[];
 }
 
-const CommentSection = ({ user, isUserLoading }: { user: any, isUserLoading?: boolean }) => {
+const CommentSection = ({ user, isUserLoading }: { user?: any, isUserLoading?: boolean }) => {
   const [comments, setComments] = useState<Comment[]>([
     {
       id: 1,

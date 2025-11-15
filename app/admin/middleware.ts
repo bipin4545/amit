@@ -12,7 +12,7 @@ export async function requireAdminAuth() {
 export function withAdminAuth<P extends object>(Component: React.ComponentType<P>) {
   return function AdminUnprotectedRoute(props: P) {
     // Always allow access - no authentication required
-    return <Component {...props} />;
+    return React.createElement(Component, props);
   };
 }
 

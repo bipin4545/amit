@@ -9,7 +9,8 @@ async function isAdmin(userId: string): Promise<boolean> {
     .eq('id', userId)
     .single();
 
-  return profile?.role === 'admin';
+  const profileData: any = profile;
+  return profileData?.role === 'admin';
 }
 
 export async function POST(request: NextRequest) {
@@ -53,13 +54,13 @@ export async function POST(request: NextRequest) {
 
     // 4. Perform action
     if (action === 'add') {
-      await supabase.rpc('add_user_credits', {
+      await (supabase.rpc as any)('add_user_credits', {
         p_user_id: targetUserId,
         p_credits: credits,
         p_description: reason || 'Admin bonus'
       });
     } else if (action === 'deduct') {
-      const canDeduct = await supabase.rpc('deduct_user_credits', {
+      const canDeduct = await (supabase.rpc as any)('deduct_user_credits', {
         p_user_id: targetUserId,
         p_credits: credits,
         p_description: reason || 'Admin adjustment'
@@ -79,8 +80,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Log admin action
-    await supabase
-      .from('admin_logs')
+    await (supabase.from('admin_logs') as any)
       .insert({
         admin_id: user.id,
         action: `${action}_credits`,
@@ -99,14 +99,16 @@ export async function POST(request: NextRequest) {
       .eq('id', targetUserId)
       .single();
 
+    const profileData: any = updatedProfile;
+
     return NextResponse.json({
       success: true,
       message: `Successfully ${action === 'add' ? 'added' : 'deducted'} ${credits} credits`,
       user: {
         id: targetUserId,
-        username: updatedProfile?.username,
-        full_name: updatedProfile?.full_name,
-        credits: updatedProfile?.credits
+        username: profileData?.username,
+        full_name: profileData?.full_name,
+        credits: profileData?.credits
       }
     });
 

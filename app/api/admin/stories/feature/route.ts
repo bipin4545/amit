@@ -52,8 +52,8 @@ export async function POST(request: NextRequest) {
     }
 
     // 4. Update story
-    const { data: story, error: updateError } = await supabase
-      .from('stories')
+    const { data: story, error: updateError } = await (supabase
+      .from('stories') as any)
       .update({ is_featured: isFeatured })
       .eq('id', storyId)
       .select('id, title, is_featured')
@@ -67,8 +67,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Log admin action
-    await supabase
-      .from('admin_logs')
+    await (supabase.from('admin_logs') as any)
       .insert({
         admin_id: user.id,
         action: isFeatured ? 'feature_story' : 'unfeature_story',

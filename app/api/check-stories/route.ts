@@ -55,9 +55,9 @@ export async function GET(request: Request) {
         archived: archivedCount.count || 0
       },
       errors: {
-        total: totalError?.message,
-        published: publishedError?.message,
-        published_data: publishedDataError?.message
+        total: (totalError as any)?.message,
+        published: (publishedError as any)?.message,
+        published_data: (publishedDataError as any)?.message
       }
     });
 

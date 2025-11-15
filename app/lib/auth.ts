@@ -7,6 +7,7 @@ interface User {
   name?: string;
   createdAt?: Date;
   emailVerified?: boolean;
+  role?: string;
 }
 
 class AuthManager {

@@ -12,7 +12,7 @@ import { safeParseJSON, safeSetJSON } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
-import { generateSlugSearchConditions } from '@/lib/slug-utils';
+import { generateSlugSearchConditions } from '../../../lib/slug-utils';
 
 const StoryReader = () => {
   const params = useParams();
@@ -27,6 +27,7 @@ const StoryReader = () => {
   const [isUserLoading, setIsUserLoading] = useState(true);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [loading, setLoading] = useState(true);
+  let currentUser: any = null;
 
   useEffect(() => {
     const loadStory = async () => {
@@ -52,7 +53,7 @@ const StoryReader = () => {
           });
 
           // Get current user to check if they own the story (with timeout)
-          let currentUser: any = null;
+          currentUser = null;
           let userAuthError = null;
           
           try {

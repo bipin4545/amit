@@ -65,7 +65,7 @@ const Explore = () => {
 
       // Try to fetch from Supabase
       // Query without status field (works with basic setup)
-      let { data, error: supabaseError } = await supabase
+      let { data, error: supabaseError } = await (supabase
         .from('stories')
         .select(`
           id,
@@ -84,7 +84,7 @@ const Explore = () => {
         `)
         .eq('is_public', true)
         .order('created_at', { ascending: false })
-        .limit(20);
+        .limit(20) as any);
 
       // Handle errors gracefully
       if (supabaseError) {

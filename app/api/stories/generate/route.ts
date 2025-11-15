@@ -373,7 +373,7 @@ export async function POST(request: NextRequest) {
 
     if (!storyContent) {
       // Refund credit if generation failed
-      await authenticatedSupabase.rpc('add_user_credits', {
+      await (authenticatedSupabase.rpc as any)('add_user_credits', {
         p_user_id: user.id,
         p_credits: CREDIT_COSTS.storyGeneration,
         p_description: 'Story generation failed - refund'
@@ -453,7 +453,7 @@ export async function POST(request: NextRequest) {
       
       // Refund credit if save failed
       try {
-        await authenticatedSupabase.rpc('add_user_credits', {
+        await (authenticatedSupabase.rpc as any)('add_user_credits', {
           p_user_id: user.id,
           p_credits: CREDIT_COSTS.storyGeneration,
           p_description: 'Story save failed - refund'

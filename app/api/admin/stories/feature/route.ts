@@ -3,11 +3,11 @@ import { supabase } from '@/lib/supabase';
 
 // Helper to check admin access
 async function isAdmin(userId: string): Promise<boolean> {
-  const { data: profile } = await supabase
+  const { data: profile } = await (supabase
     .from('user_profiles')
     .select('role')
     .eq('id', userId)
-    .single();
+    .single() as any);
 
   return profile?.role === 'admin';
 }

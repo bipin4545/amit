@@ -111,12 +111,12 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session) {
     }
 
     // Update transaction status
-    await supabase
+    await ((supabase as any)
       .from('transactions')
       .update({
         status: 'cancelled'
       } as any)
-      .eq('id', transactionId);
+      .eq('id', transactionId));
 
     console.log(`❌ Checkout expired for transaction ${transactionId}`);
 
@@ -128,18 +128,18 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session) {
 async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
   try {
     // Find transaction by payment intent ID
-    const { data: transaction } = await supabase
+    const { data: transaction } = await (supabase
       .from('transactions')
       .select('id, user_id')
       .eq('payment_id', paymentIntent.id)
-      .single();
+      .single() as any);
 
     if (!transaction) {
       return;
     }
 
     // Update transaction status
-    await supabase
+    await ((supabase as any)
       .from('transactions')
       .update({
         status: 'failed',
@@ -147,7 +147,7 @@ async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
           failure_reason: paymentIntent.last_payment_error?.message || 'Payment failed'
         }
       } as any)
-      .eq('id', (transaction as any).id);
+      .eq('id', transaction.id));
 
     console.log(`❌ Payment failed for transaction ${transaction.id}`);
 

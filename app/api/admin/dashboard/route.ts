@@ -9,7 +9,7 @@ async function isAdmin(userId: string): Promise<boolean> {
     .eq('id', userId)
     .single();
 
-  return profile?.role === 'admin';
+  return (profile as any)?.role === 'admin';
 }
 
 export async function GET(request: NextRequest) {
@@ -75,13 +75,13 @@ export async function GET(request: NextRequest) {
       .eq('is_public', true)
       .eq('is_deleted', false);
 
-    const { data: storyStats } = await supabase
+    const { data: storyStats } = await (supabase
       .from('stories')
       .select('views, likes')
-      .eq('is_deleted', false);
+      .eq('is_deleted', false) as any);
 
-    const totalViews = storyStats?.reduce((sum, s) => sum + (s.views || 0), 0) || 0;
-    const totalLikes = storyStats?.reduce((sum, s) => sum + (s.likes || 0), 0) || 0;
+    const totalViews = storyStats?.reduce((sum: number, s: any) => sum + (s.views || 0), 0) || 0;
+    const totalLikes = storyStats?.reduce((sum: number, s: any) => sum + (s.likes || 0), 0) || 0;
 
     // Blog stats
     const { count: totalBlogs } = await supabase
@@ -95,16 +95,16 @@ export async function GET(request: NextRequest) {
       .eq('status', 'published');
 
     // Transaction stats
-    const { data: transactions } = await supabase
+    const { data: transactions } = await (supabase
       .from('transactions')
       .select('amount, credits, status, type')
-      .eq('status', 'completed');
+      .eq('status', 'completed') as any);
 
     const totalRevenue = transactions
-      ?.filter(t => t.type === 'credit_purchase' || t.type === 'subscription')
-      .reduce((sum, t) => sum + (t.amount || 0), 0) || 0;
+      ?.filter((t: any) => t.type === 'credit_purchase' || t.type === 'subscription')
+      .reduce((sum: number, t: any) => sum + (t.amount || 0), 0) || 0;
 
-    const totalCreditsSold = transactions?.reduce((sum, t) => sum + (t.credits || 0), 0) || 0;
+    const totalCreditsSold = transactions?.reduce((sum: number, t: any) => sum + (t.credits || 0), 0) || 0;
 
     // Engagement stats
     const { count: totalComments } = await supabase
@@ -125,14 +125,14 @@ export async function GET(request: NextRequest) {
       .select('*', { count: 'exact', head: true });
 
     // Recent users
-    const { data: recentUsers } = await supabase
+    const { data: recentUsers } = await (supabase
       .from('user_profiles')
       .select('id, username, full_name, email, credits, created_at')
       .order('created_at', { ascending: false })
-      .limit(5);
+      .limit(5) as any);
 
     // Recent stories
-    const { data: recentStories } = await supabase
+    const { data: recentStories } = await (supabase
       .from('stories')
       .select(`
         id, 
@@ -145,10 +145,10 @@ export async function GET(request: NextRequest) {
       `)
       .eq('is_deleted', false)
       .order('created_at', { ascending: false })
-      .limit(5);
+      .limit(5) as any);
 
     // Recent transactions
-    const { data: recentTransactions } = await supabase
+    const { data: recentTransactions } = await (supabase
       .from('transactions')
       .select(`
         id,
@@ -160,7 +160,7 @@ export async function GET(request: NextRequest) {
         user:user_profiles(username, full_name)
       `)
       .order('created_at', { ascending: false })
-      .limit(10);
+      .limit(10) as any);
 
     // Return comprehensive dashboard data
     return NextResponse.json({

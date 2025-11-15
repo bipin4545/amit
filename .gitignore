@@ -325,3 +325,66 @@ testsprite_tests/
 *.sh
 supabase_*.sql
 *.sql
+
+# ==========================================
+# COMPREHENSIVE FILE TYPE EXCLUSIONS
+# ==========================================
+
+# SQL Database Files (all variations)
+*.sql
+supabase_*.sql
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite3-journal
+*.db-journal
+
+# Markdown Documentation (except essential ones)
+*.md
+!README.md
+!PAYMENT_SETUP.md
+!CONTRIBUTING.md
+!CHANGELOG.md
+
+# Batch and Script Files (all platforms)
+*.bat
+*.cmd
+*.ps1
+*.sh
+*.bash
+*.zsh
+*.fish
+*.psm1
+
+# Debug and Test Directories (comprehensive)
+**/debug/
+**/debug-*/
+**/test/
+**/test-*/
+**/tests/
+**/testing/
+**/spec/
+**/specs/
+**/fixture/
+**/fixtures/
+**/mock/
+**/mocks/
+**/stub/
+**/stubs/
+**/temp/
+**/tmp/
+**/cache/
+**/log/
+**/logs/
+
+# API Debug/Test endpoints (if recreated)
+app/api/debug/
+app/api/debug-*/
+app/api/test/
+app/api/test-*/
+app/api/admin.bak/
+
+# Legacy backup directories
+**/admin.bak/
+**/.bak/
+**/backup/

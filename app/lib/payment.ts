@@ -23,7 +23,7 @@ class PaymentManager {
   }
 
   static async createSegPaySession(planId: string, amount: number, userId: string, userEmail: string): Promise<any> {
-    console.log('🔄 Creating SegPay session with:', { planId, amount, userId, userEmail });
+    console.log(' Creating SegPay session with:', { planId, amount, userId, userEmail });
     
     try {
       const response = await fetch('/api/payments/segpay/create-session', {

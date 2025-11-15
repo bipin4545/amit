@@ -384,7 +384,280 @@ app/api/test/
 app/api/test-*/
 app/api/admin.bak/
 
+# ==========================================
+# ADDITIONAL DEVELOPMENT AND DOCUMENTATION FILES
+# ==========================================
+
+# All documentation files except essential ones
+*.md
+!README.md
+!PAYMENT_SETUP.md
+!CONTRIBUTING.md
+!CHANGELOG.md
+!LICENSE
+
+# Batch files (development scripts)
+*.bat
+*.cmd
+
+# PowerShell scripts
+*.ps1
+*.psm1
+
+# Shell scripts
+*.sh
+*.bash
+*.zsh
+*.fish
+
+# Development logs
+dev_output.log
+openmemory.md
+temp_deps.txt
+
+# Build cache files
+tsconfig.tsbuildinfo
+
+# Development setup and troubleshooting files
+*_FIX.md
+*_FIXES.md
+*_SETUP.md
+*_GUIDE.md
+*_TROUBLESHOOTING.md
+*_SUMMARY.md
+*_QUICK_REFERENCE.md
+*_EXPLANATION.md
+*_DOCUMENTATION.md
+*_COMPLETE.md
+*_STATUS.md
+*_INSTALL.md
+*_START.md
+*_NOW.md
+*_ERROR.md
+*_ISSUE.md
+*_COMPARISON.md
+*_DETAILS.md
+*_TEMPLATE.md
+*_REFERENCE.md
+
+# Development and test scripts
+run-dev.bat
+check-server-errors.bat
+START*.bat
+FIX_*.bat
+INSTALL_*.bat
+fix-modules.ps1
+setup-env.ps1
+start-server.ps1
+
+# Disabled files
+*.disabled
+
+# Proxy and development tools
+proxy.ts
+proxy.ts.disabled
+
+# Additional environment files
+.env.local
+
+# Development databases and backups
+*.bak
+*.backup
+*~
+
+# ==========================================
+# ADDITIONAL SECURITY AND SENSITIVE FILES
+# ==========================================
+
+# API keys and configuration files
+.env*
+!.env.example
+config/*.json
+config/*.yml
+config/*.yaml
+
+# SSH and encryption keys
+id_*
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+*.p7b
+*.p7c
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.db-journal
+
+# Cloud service configurations
+.aws/
+.firebase/
+.vercel/
+.now/
+
+# Package manager files (some should be committed, others not)
+node_modules/
+.yarn/
+.pnpm/
+.npm/
+
+# IDE and editor specific files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS specific files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+ehthumbs_vista.db
+._*
+.Spotlight-V100
+.Trashes
+
+# ==========================================
+# ADDITIONAL BUILD AND CACHE DIRECTORIES
+# ==========================================
+
+# Next.js build outputs
+.next/
+out/
+build/
+dist/
+
+# Cache directories
+.cache/
+.parcel-cache/
+.rpt2_cache/
+.rts2_cache_*/
+.npm/
+.yarn/cache/
+
+# TypeScript build info
+*.tsbuildinfo
+
+# ESLint and other tool caches
+.eslintcache
+.stylelintcache
+
+# ==========================================
+# LOGS AND DEBUG FILES
+# ==========================================
+
+# All log files
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Debug directories and files
+debug/
+debug-*/
+test/
+test-*/
+tests/
+testing/
+spec/
+specs/
+fixture/
+fixtures/
+mock/
+mocks/
+stub/
+stubs/
+temp/
+tmp/
+cache/
+log/
+logs/
+
+# Test coverage
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# Development output files
+dev_output.log
+
+# ==========================================
+# BACKUP AND ARCHIVE FILES
+# ==========================================
+
+# All backup files and directories
+*.bak
+*.backup
+*~
+backup/
+.bak/
+admin.bak/
+**/*.bak/
+**/*.backup/
+
+# Archive files
+*.zip
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+# ==========================================
+# TEMPORARY AND GENERATED FILES
+# ==========================================
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+tmp/
+
+# Generated files
+*.tgz
+.yarn-integrity
+
+# ==========================================
+# SPECIFIC APPLICATION FILES
+# ==========================================
+
+# Supabase migration files
+supabase_*.sql
+*.sql
+ADD_*.sql
+CREATE_*.sql
+FIX_*.sql
+SYNC_*.sql
+update-*.sql
+
+# API debug and test endpoints
+app/api/debug/
+app/api/debug-*/
+app/api/test/
+app/api/test-*/
+app/api/admin.bak/
+
 # Legacy backup directories
 **/admin.bak/
 **/.bak/
 **/backup/
+
+# OpenMemory and Windsurf specific
+.windsurf/rules/openmemory.md
+openmemory.md
+
+# TestSprite
+testsprite_tests/
+
+# Additional development files
+temp_deps.txt
+middleware.ts.disabled
+proxy.ts.disabled

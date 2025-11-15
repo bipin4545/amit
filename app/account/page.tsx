@@ -601,18 +601,8 @@ const Account = () => {
                           <Button
                             size="sm"
                             className="w-full bg-purple-600 hover:bg-purple-700"
-                            onClick={async () => {
-                              try {
-                                setIsLoading(true);
-                                toast.info('Creating checkout session...');
-                                const session = await PaymentManager.createStripeSession('plus', user?.id || '');
-                                // Redirect to checkout page
-                                window.location.href = session.url;
-                              } catch (error: any) {
-                                toast.error(error.message || 'Failed to start payment');
-                              } finally {
-                                setIsLoading(false);
-                              }
+                            onClick={() => {
+                              router.push(`/checkout?plan=plus`);
                             }}
                             disabled={isLoading}
                           >
@@ -632,18 +622,8 @@ const Account = () => {
                           <Button
                             size="sm"
                             className="w-full bg-pink-600 hover:bg-pink-700"
-                            onClick={async () => {
-                              try {
-                                setIsLoading(true);
-                                toast.info('Creating checkout session...');
-                                const session = await PaymentManager.createStripeSession('premium', user?.id || '');
-                                // Redirect to checkout page
-                                window.location.href = session.url;
-                              } catch (error: any) {
-                                toast.error(error.message || 'Failed to start payment');
-                              } finally {
-                                setIsLoading(false);
-                              }
+                            onClick={() => {
+                              router.push(`/checkout?plan=premium`);
                             }}
                             disabled={isLoading}
                           >

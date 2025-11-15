@@ -1,3 +1,27 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Testing
+coverage
+.nyc_output
+
+# Next.js
+.next
+out
+build
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Vercel
+.vercel
+
 # Logs
 logs
 *.log
@@ -7,16 +31,87 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Dependencies
-node_modules
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
 
-# Next.js
+# Coverage directory used by tools like istanbul
+coverage
+*.lcov
+
+# nyc test coverage
+.nyc_output
+
+# Grunt intermediate storage
+.grunt
+
+# Bower dependency directory
+bower_components
+
+# node-waf configuration
+.lock-wscript
+
+# Compiled binary addons
+build/Release
+
+# Dependency directories
+jspm_packages/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Optional stylelint cache
+.stylelintcache
+
+# Microbundle cache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# dotenv environment variables file
+.env.test
+
+# parcel-bundler cache
+.cache
+.parcel-cache
+
+# Next.js build output
 .next
 out
-*.local
 
-# Backup
-backup
+# Nuxt.js build / generate output
+.nuxt
+dist
+
+# Gatsby files
+.cache/
+public
+
+# Storybook build outputs
+.out
+.storybook-out
+
+# Temporary folders
+tmp/
+temp/
 
 # Editor directories and files
 .vscode/*
@@ -29,5 +124,61 @@ backup
 *.sln
 *.sw?
 
+# OS generated files
+Thumbs.db
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs_vista.db
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Database files (local development only)
+supabase_complete_database.sql
+supabase_migration_repair.sql
+supabase_setup.sql
+ADD_COVER_IMAGE_COLUMN.sql
+CREATE_ADMIN_SETTINGS_TABLE.sql
+FIX_BLOG_POSTS_RLS.sql
+FIX_FREE_USER_CREDITS.sql
+FIX_STORAGE_PERMISSIONS.sql
+SYNC_USERS_MANUAL.sql
+supabase_blog_feature_image_migration.sql
+supabase_frontend_content_table.sql
+update-story-slugs.sql
+
+# Development documentation and troubleshooting files
+*.md
+!README.md
+!PAYMENT_SETUP.md
+
+# Batch/PowerShell scripts (development only)
+*.bat
+*.ps1
+
+# Debug and log files
+dev_output.log
+
 # OpenMemory - IDE/Assistant specific rules
-.windsurf\rules\openmemory.md
+.windsurf/rules/openmemory.md
+openmemory.md
+
+# TestSprite
+testsprite_tests/
+
+# Temporary files
+temp_deps.txt
+
+# Backup directory
+backup/

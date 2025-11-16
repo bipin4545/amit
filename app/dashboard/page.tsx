@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { AuthManager } from '@/lib/auth';
 import { CreditManager, SUBSCRIPTION_PLANS } from '@/lib/credit-system';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 
 const Dashboard = () => {
   const router = useRouter();

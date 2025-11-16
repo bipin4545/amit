@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -10,7 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PaymentManager } from '@/lib/payment';
 import { CreditManager } from '@/lib/credit-system';
 
-const PaymentSuccess = () => {
+// Main PaymentSuccess component that uses useSearchParams
+function PaymentSuccess() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
@@ -306,4 +307,20 @@ const PaymentSuccess = () => {
   );
 };
 
-export default PaymentSuccess;
+export default function PaymentSuccessPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-slate-900 dark:to-slate-800 flex items-center justify-center">
+      <Card className="w-full max-w-md">
+        <CardContent className="p-8 text-center">
+          <Loader className="h-12 w-12 animate-spin text-blue-500 mx-auto mb-4" />
+          <h2 className="text-xl font-semibold mb-2">Loading...</h2>
+          <p className="text-gray-600 dark:text-gray-300">
+            Please wait...
+          </p>
+        </CardContent>
+      </Card>
+    </div>}>
+      <PaymentSuccess />
+    </Suspense>
+  );
+}

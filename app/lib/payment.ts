@@ -145,7 +145,7 @@ class PaymentManager {
 
   // Validate payment session
   static async validatePaymentSession(sessionId: string): Promise<boolean> {
-    // In production, verify with Stripe that the session was successful
+    // In production, verify with the payment provider that the session was successful
     // For demo, we'll just return true for sessions starting with 'cs_demo_'
     return sessionId.startsWith('cs_demo_');
   }

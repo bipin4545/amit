@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Plus, BookOpen, Calendar, Eye, Heart, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 import { AuthManager } from '@/lib/auth';
 
 const Home = () => {

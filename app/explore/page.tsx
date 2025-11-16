@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Search, TrendingUp, Calendar, Eye, Heart, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 import type { Story, StoryWithAuthor } from '@/lib/database.types';
 import { safeParseJSON } from '@/lib/utils';
 

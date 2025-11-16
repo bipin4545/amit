@@ -1,134 +1,186 @@
 /**
  * Story Formatting Utility
- * Removes markdown symbols and beautifies story content
- * Extracts titles and excerpts for clean display
+ * Cleans and beautifies AI-generated stories
  */
 
 /**
- * Main story beautification function
- * Removes all markdown symbols and beautifies story content
+ * Formats a story by:
+ * - Removing markdown symbols (#, *, etc.)
+ * - Removing extra blank spaces
+ * - Making headings and chapters bold
+ * - Cleaning up text formatting
  */
-export function beautifyStory(content: string): string {
-  if (!content) return '';
+export function formatStory(story: string): string {
+  if (!story || typeof story !== 'string') {
+    return story;
+  }
 
-  let story = content;
+  let formatted = story;
 
-  // 1. Remove all hash symbols (#)
-  story = story.replace(/#/g, '');
-
-  // 2. Remove markdown links [text](url)
-  story = story.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
-
-  // 3. Remove list markers (-, *, 1.)
-  story = story.replace(/^[-*]\s*/gm, '');
-  story = story.replace(/^\d+\.\s*/gm, '');
-
-  // 4. Remove chapter headings (Chapter X: Title format)
-  story = story.replace(/^Chapter\s+\d+:\s*.*/gm, '');
-
-  // 5. Clean up extra blank lines (more than 2 consecutive)
-  story = story.replace(/\n{3,}/g, '\n\n');
-
-  // 6. Remove trailing spaces from each line
-  story = story.replace(/[ \t]+$/gm, '');
-
-  // 7. Remove multiple spaces (replace with single space)
-  story = story.replace(/ {2,}/g, ' ');
-
-  // 8. Remove standalone asterisks (but keep **text** for bold)
-  story = story.replace(/^\*\s*/gm, '');
-
-  // 9. Ensure proper paragraph spacing (add extra line breaks between paragraphs)
-  story = story.replace(/\n\n+/g, '\n\n\n');
-
-  // 10. Clean up any remaining markdown artifacts
-  story = story.replace(/```[\s\S]*?```/g, ''); // Remove code blocks
-  story = story.replace(/`([^`]+)`/g, '$1'); // Remove inline code
-
-  // 11. Extract and bold the title
-  const titleMatch = story.match(/^([^\n]+)(\n\n)/);
+  // Step 1: Extract and format title (if exists)
+  // Look for markdown title patterns: # Title or ## Title or **Title**
+  const titleMatch = formatted.match(/^#+\s*\*{0,2}(.+?)\*{0,2}\s*$/m);
+  let title = '';
   if (titleMatch) {
-    const title = titleMatch[1].trim();
-    const restOfStory = story.substring(titleMatch[0].length);
-    story = `**${title}**\n\n${restOfStory}`;
+    title = titleMatch[1].trim();
+    // Remove the title line from story
+    formatted = formatted.replace(/^#+\s*\*{0,2}.+?\*{0,2}\s*$/m, '');
   }
 
-  return story.trim();
+  // Step 2: Remove all markdown hash symbols (#)
+  formatted = formatted.replace(/^#+\s*/gm, '');
+
+  // Step 3: Convert chapter headings to bold format
+  // Pattern: "Chapter X: Title" or "## Chapter X: Title"
+  formatted = formatted.replace(
+    /^(Chapter\s+\d+[:\-]?\s*.+?)$/gmi,
+    '**$1**'
+  );
+
+  // Step 4: Convert other headings to bold (lines that look like headings)
+  // Lines that are short, all caps, or end with colon
+  formatted = formatted.replace(
+    /^([A-Z][A-Z\s]{2,50}[:\-]?)$/gm,
+    (match) => {
+      // Only convert if it looks like a heading (not regular text)
+      if (match.length < 60 && (match.includes(':') || match.match(/^[A-Z\s]+$/))) {
+        return `**${match.trim()}**`;
+      }
+      return match;
+    }
+  );
+
+  // Step 5: Remove standalone asterisks (*) but keep bold markers (**text**)
+  // First, protect existing bold markers
+  formatted = formatted.replace(/\*\*([^*]+)\*\*/g, '{{BOLD_START}}$1{{BOLD_END}}');
+  
+  // Remove all remaining asterisks
+  formatted = formatted.replace(/\*/g, '');
+  
+  // Restore bold markers
+  formatted = formatted.replace(/\{\{BOLD_START\}\}/g, '**');
+  formatted = formatted.replace(/\{\{BOLD_END\}\}/g, '**');
+
+  // Step 6: Remove extra blank lines (more than 2 consecutive newlines)
+  formatted = formatted.replace(/\n{3,}/g, '\n\n');
+
+  // Step 7: Remove trailing spaces from each line
+  formatted = formatted.replace(/[ \t]+$/gm, '');
+
+  // Step 8: Remove leading spaces from each line (except indentation)
+  formatted = formatted.replace(/^[ \t]+/gm, '');
+
+  // Step 9: Clean up multiple spaces (more than 1 space becomes 1 space)
+  formatted = formatted.replace(/[ ]{2,}/g, ' ');
+
+  // Step 10: Ensure proper spacing around bold text
+  formatted = formatted.replace(/\*\*([^*]+)\*\*/g, (match, text) => {
+    // Add space before bold if needed
+    const before = match;
+    return `**${text.trim()}**`;
+  });
+
+  // Step 11: Add title back at the top if we extracted one
+  if (title) {
+    formatted = `**${title}**\n\n${formatted.trim()}`;
+  }
+
+  // Step 12: Final cleanup - remove any remaining markdown artifacts
+  formatted = formatted
+    .replace(/^[-*+]\s+/gm, '') // Remove list markers
+    .replace(/^\d+\.\s+/gm, '') // Remove numbered list markers
+    .replace(/`([^`]+)`/g, '$1') // Remove code backticks
+    .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1') // Remove markdown links
+    .replace(/_{2,}/g, '') // Remove underscores
+    .replace(/={3,}/g, '') // Remove equals signs
+    .replace(/-{3,}/g, '') // Remove multiple dashes
+    .trim();
+
+  // Step 13: Ensure proper paragraph spacing
+  formatted = formatted.replace(/\n\n\n+/g, '\n\n');
+
+  return formatted.trim();
 }
 
 /**
- * Extract title from story content
- * Looks for the first line that could be a title
+ * Extracts title from story if present
  */
-export function extractTitle(content: string): string | null {
-  if (!content) return null;
+export function extractTitle(story: string): string {
+  if (!story) return 'Untitled Story';
 
-  const lines = content.split('\n').map(line => line.trim()).filter(line => line);
+  // Try to find title in various formats
+  const patterns = [
+    /^#+\s*\*{0,2}(.+?)\*{0,2}\s*$/m, // # Title or ## Title
+    /^\*\*(.+?)\*\*\s*$/m, // **Title**
+    /^(.{10,60})\n\n/m, // First line that looks like title
+  ];
 
-  // Look for the first non-empty line that could be a title
-  for (const line of lines) {
-    // Skip if it looks like a chapter heading
-    if (line.toLowerCase().includes('chapter')) continue;
-
-    // Skip if it's too short (likely not a title)
-    if (line.length < 3) continue;
-
-    // Skip if it contains too many common words (likely not a title)
-    const commonWords = ['the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by'];
-    const words = line.toLowerCase().split(' ').filter(word => word.length > 2);
-    const commonWordCount = words.filter(word => commonWords.includes(word)).length;
-
-    if (commonWordCount / words.length > 0.7) continue; // Too many common words
-
-    // This looks like a title
-    return line;
+  for (const pattern of patterns) {
+    const match = story.match(pattern);
+    if (match && match[1]) {
+      const title = match[1].trim();
+      if (title.length > 5 && title.length < 100) {
+        return title.replace(/[#*]/g, '').trim();
+      }
+    }
   }
 
-  return null;
+  return 'Untitled Story';
 }
 
 /**
- * Extract excerpt from story content
- * Creates a preview of the specified length
+ * Extracts excerpt/preview from story
  */
-export function extractExcerpt(content: string, maxLength: number = 200): string | null {
-  if (!content) return null;
+export function extractExcerpt(story: string, maxLength: number = 200): string {
+  if (!story) return '';
 
-  // Remove title if present (first line if it looks like a title)
-  let excerptContent = content;
-  const lines = content.split('\n').map(line => line.trim());
+  // Remove title and formatting
+  let text = story
+    .replace(/^#+\s*.+?\n\n?/m, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/[#*]/g, '')
+    .trim();
 
-  // Check if first line looks like a title (not starting with chapter, reasonable length)
-  if (lines.length > 1 &&
-      !lines[0].toLowerCase().includes('chapter') &&
-      lines[0].length > 5 &&
-      lines[0].length < 100) {
-    // Remove the title line and any blank lines after it
-    excerptContent = lines.slice(1).join('\n').trim();
+  // Get first paragraph or first N characters
+  const firstParagraph = text.split('\n\n')[0];
+  if (firstParagraph.length <= maxLength) {
+    return firstParagraph;
   }
 
-  // Clean the content for excerpt
-  const cleaned = beautifyStory(excerptContent);
-
-  // Get first meaningful paragraph
-  const paragraphs = cleaned.split('\n\n').filter(p => p.trim());
-
-  if (paragraphs.length === 0) return null;
-
-  // Take first paragraph or truncate to max length
-  let excerpt = paragraphs[0].trim();
-
-  if (excerpt.length > maxLength) {
-    excerpt = excerpt.substring(0, maxLength - 3) + '...';
-  }
-
-  return excerpt;
+  // Truncate to maxLength
+  return text.substring(0, maxLength).trim() + '...';
 }
 
 /**
- * Legacy function for backwards compatibility
- * @deprecated Use beautifyStory instead
+ * Beautifies story with proper formatting
  */
-export function formatStory(content: string): string {
-  return beautifyStory(content);
+export function beautifyStory(story: string): string {
+  let beautified = formatStory(story);
+
+  // Ensure chapters are properly formatted
+  beautified = beautified.replace(
+    /(\*\*Chapter\s+(\d+)[:\-]?\s*(.+?)\*\*)/gi,
+    (match, full, num, title) => {
+      const cleanTitle = title ? title.trim() : '';
+      return `\n\n**Chapter ${num}${cleanTitle ? ': ' + cleanTitle : ''}**\n\n`;
+    }
+  );
+
+  // Ensure main title is at the top and bold
+  if (!beautified.startsWith('**')) {
+    const firstLine = beautified.split('\n')[0];
+    if (firstLine.length < 100 && !firstLine.includes('.')) {
+      beautified = `**${firstLine}**\n\n${beautified.substring(firstLine.length).trim()}`;
+    }
+  }
+
+  // Final spacing cleanup
+  beautified = beautified
+    .replace(/\n{4,}/g, '\n\n\n')
+    .replace(/^\s+/gm, '')
+    .replace(/\s+$/gm, '')
+    .trim();
+
+  return beautified;
 }
+

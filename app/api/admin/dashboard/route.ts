@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/server';
 
 // Helper to check admin access
 async function isAdmin(userId: string): Promise<boolean> {

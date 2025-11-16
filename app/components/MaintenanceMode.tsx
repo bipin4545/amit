@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Wrench, Clock } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { AuthManager } from '@/lib/auth';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 
 export default function MaintenanceMode() {
   const [settings, setSettings] = useState<{ maintenanceMode: boolean; siteName: string } | null>(null);

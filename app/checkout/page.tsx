@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -26,7 +26,8 @@ import {
 import { PaymentManager } from '@/lib/payment';
 import { AuthManager } from '@/lib/auth';
 
-const Checkout = () => {
+// Main Checkout component that uses useSearchParams
+function Checkout() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -371,4 +372,12 @@ const Checkout = () => {
   );
 };
 
-export default Checkout;
+export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 via-pink-50 to-purple-100 dark:from-gray-900 dark:via-purple-900/30 dark:to-gray-800 p-4">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
+    </div>}>
+      <Checkout />
+    </Suspense>
+  );
+}

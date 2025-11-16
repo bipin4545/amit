@@ -21,7 +21,7 @@ const getAdminSupabase = () => {
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { slug: string } }
+  { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
     const adminSupabase = getAdminSupabase();
@@ -33,7 +33,7 @@ export async function POST(
       );
     }
 
-    const { slug } = params;
+    const { slug } = await params;
 
     if (!slug) {
       return NextResponse.json(

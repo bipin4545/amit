@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
@@ -28,9 +28,10 @@ import { toast } from 'sonner';
 import { AuthManager, type User as UserType } from '@/lib/auth';
 import { CreditManager } from '@/lib/credit-system';
 import { PaymentManager } from '@/lib/payment';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 
-const Account = () => {
+// Main Account component that uses useSearchParams
+function Account() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [user, setUser] = useState<UserType | null>(null);
@@ -674,4 +675,10 @@ const Account = () => {
   );
 };
 
-export default Account;
+export default function AccountPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <Account />
+    </Suspense>
+  );
+}

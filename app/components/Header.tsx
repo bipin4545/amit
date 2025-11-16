@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { CreditManager, SUBSCRIPTION_PLANS, CREDIT_COSTS, type SubscriptionPlan } from '@/lib/credit-system';
 import { AuthManager, type User } from '@/lib/auth';
 import { PaymentManager } from '@/lib/payment';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 
 const Header = () => {
   // Removed AuthDialog - using full pages instead

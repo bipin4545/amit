@@ -6,7 +6,7 @@ import { Play, Star, Heart, Eye, ArrowRight, Sparkles, BookOpen, Clock, Users, Z
 import { Card, CardContent } from '@/components/ui/card';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/client';
 
 interface PopularStory {
   id: string | number;

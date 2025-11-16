@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase/server';
 import { createClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
 import { beautifyStory, extractTitle, extractExcerpt } from '@/lib/story-formatter';
@@ -183,12 +183,11 @@ export async function POST(request: NextRequest) {
     let creditDeducted = false;
     
     // Try using RPC function first
-    const { data: deductSuccess, error: deductError } = await authenticatedSupabase
-      .rpc('deduct_user_credits', {
-        p_user_id: user.id,
-        p_credits: CREDIT_COSTS.storyGeneration,
-        p_description: 'AI Story Generation'
-      } as any);
+    const { data: deductSuccess, error: deductError } = await (authenticatedSupabase.rpc as any)('deduct_user_credits', {
+      p_user_id: user.id,
+      p_credits: CREDIT_COSTS.storyGeneration,
+      p_description: 'AI Story Generation'
+    });
 
     if (deductError) {
       console.error('Credit deduction RPC error:', deductError);
@@ -289,11 +288,11 @@ export async function POST(request: NextRequest) {
       console.error('❌ OpenAI API Key is missing!');
       // Refund credit
       try {
-        await authenticatedSupabase.rpc('add_user_credits', {
+        await (authenticatedSupabase.rpc as any)('add_user_credits', {
           p_user_id: user.id,
           p_credits: CREDIT_COSTS.storyGeneration,
           p_description: 'OpenAI API key missing - refund'
-        } as any);
+        });
       } catch (refundError) {
         console.error('Failed to refund credit:', refundError);
       }
@@ -339,11 +338,11 @@ export async function POST(request: NextRequest) {
       
       // Refund credit if OpenAI call failed
       try {
-        await authenticatedSupabase.rpc('add_user_credits', {
+        await (authenticatedSupabase.rpc as any)('add_user_credits', {
           p_user_id: user.id,
           p_credits: CREDIT_COSTS.storyGeneration,
           p_description: 'OpenAI API error - refund'
-        } as any);
+        });
       } catch (refundError) {
         console.error('Failed to refund credit after OpenAI error:', refundError);
       }
@@ -377,7 +376,7 @@ export async function POST(request: NextRequest) {
         p_user_id: user.id,
         p_credits: CREDIT_COSTS.storyGeneration,
         p_description: 'Story generation failed - refund'
-      } as any);
+      });
 
       return NextResponse.json(
         { error: 'Failed to generate story content' },
@@ -457,7 +456,7 @@ export async function POST(request: NextRequest) {
           p_user_id: user.id,
           p_credits: CREDIT_COSTS.storyGeneration,
           p_description: 'Story save failed - refund'
-        } as any);
+        });
       } catch (refundError) {
         console.error('Failed to refund credit:', refundError);
       }

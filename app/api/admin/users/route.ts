@@ -1,24 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase/server';
 import type { Database } from '@/lib/database.types';
-
-// Create admin client with service role key for bypassing RLS
-const getAdminSupabase = () => {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  
-  if (supabaseServiceKey && supabaseUrl) {
-    return createClient<Database>(supabaseUrl, supabaseServiceKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false
-      }
-    });
-  }
-  
-  return supabase;
-};
 
 // Helper to check admin access
 async function isAdmin(userId: string): Promise<boolean> {
@@ -75,23 +57,8 @@ export async function GET(request: NextRequest) {
     //   );
     // }
 
-    // Use admin client to bypass RLS
-    const adminSupabase = getAdminSupabase();
-    
-    if (!adminSupabase) {
-      console.error('Admin users API: Supabase client not available');
-      return NextResponse.json({
-        users: [],
-        pagination: {
-          page: 1,
-          limit: 20,
-          total: 0,
-          pages: 0,
-          hasNext: false,
-          hasPrev: false
-        }
-      });
-    }
+    // Use server client to bypass RLS
+    const adminSupabase = supabase;
 
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1');
@@ -332,15 +299,8 @@ export async function PATCH(request: NextRequest) {
     //   );
     // }
 
-    // Use admin client to bypass RLS
-    const adminSupabase = getAdminSupabase();
-    
-    if (!adminSupabase) {
-      return NextResponse.json(
-        { error: 'Database not available' },
-        { status: 500 }
-      );
-    }
+    // Use server client to bypass RLS
+    const adminSupabase = supabase;
 
     const { userId, action, data } = await request.json();
 
